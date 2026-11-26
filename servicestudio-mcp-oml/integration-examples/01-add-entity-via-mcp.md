@@ -84,7 +84,7 @@ verb's rendering and are irrelevant when emitting your own lambda.
 { "started": true }
 ```
 
-The host checked out a working copy of the module. Until the session ends, every read and apply on `MyModule` uses it.
+The host checked out a working copy of the module. Until the session ends, every apply and every read on `MyModule` uses it, except `getReferrers` and `getDataExposure`, which always read the live module.
 
 ### Call 3 — `applyModelApiCode`
 

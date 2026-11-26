@@ -16,11 +16,13 @@ but on a clean save `applyModelApiCode` returns the pointer's new path as
 
 Writes need an **edit session**: `startOmlEditSession` checks out a working copy of the
 module, and the pointer is that working copy for as long as the session is open. Every
-read and apply on the module uses it. Merges don't end the session or reset the copy.
+apply and every read on the module uses it, except `getReferrers` and `getDataExposure`: they
+always read the live module, so they miss unmerged applies (run them before editing or after
+`omlMerge`). Merges don't end the session or reset the copy.
 Only `endOmlEditSession` does, and so does `omlReset` when there are unmerged edits.
 Lifecycle and rules: [`../SKILL.md`](../SKILL.md) § 2.1.
 
-Outside a session, reads snapshot the live module and reuse the snapshot while the module
+Outside a session, the other reads snapshot the live module and reuse the snapshot while the module
 is unchanged. Parallel reads at the moment a new snapshot is taken race and fail with
 `OML not found` ([`../SKILL.md`](../SKILL.md) § 2).
 
@@ -226,7 +228,8 @@ If you fix the cause with another `applyModelApiCode`, merge the new `mutatedOml
 it returns. `omlMerge` accepts only the latest one.
 
 Reads in the session keep showing the working copy after a merge, never the live
-module. `merged: true` doesn't tell you whether the user left some of your changes out
+module, except `getReferrers` and `getDataExposure`, which read the live module and so show
+what the merge put there. `merged: true` doesn't tell you whether the user left some of your changes out
 in the Compare-and-Merge window. The working copy still has them, so your next merge
 proposes them again. If the user says they left something out, end the session and
 start a new one to work from what they accepted.

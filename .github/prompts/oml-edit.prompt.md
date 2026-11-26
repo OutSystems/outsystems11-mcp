@@ -31,10 +31,13 @@ Do this for the request below:
    ask the user.
 1. **Read first.** Call `getDataModel` (and any relevant `get*` read tool, e.g.
    `getServerAction`, `getScreen` with `objectName`) with
-   `input: { eSpaceName, includeJson: "Never" }` and pattern-match the output
+   `input: { eSpaceName, includeJson: "Never" }` (not `getObjectByCompoundKey`, `getReferrers` or `getDataExposure`: they take none) and pattern-match the output
    before writing anything. Outside an edit session, make these reads one at a time:
    parallel reads on one module can fail with `OML not found: …-in.oml` (run the failed
-   one again, alone).
+   one again, alone). `getReferrers` and `getDataExposure` read the live module, not the
+   edit session's working copy, so they miss unmerged applies: run them before editing or
+   after `omlMerge`. An empty `getReferrers` covers only this module, so a Public element
+   can still be used by other modules.
 2. **Mutate.** Call `startOmlEditSession` (`input: { eSpaceName }`) once, then
    `applyModelApiCode`, `input: { eSpaceName, code, imports }`,
    passing a full `eSpace => { ... }` lambda that ends in `}` and never calls
