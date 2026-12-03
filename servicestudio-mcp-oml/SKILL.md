@@ -813,7 +813,7 @@ O11 BPT use [`examples/AddProcessWithHumanActivity.cs`](examples/AddProcessWithH
 | Session pointer mechanics, `omlReset`, `omlMerge`, `mutatedOmlPath` | [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md) |
 | Module style detection payload, full `*Traditional` verb table, Reactive-vs-Traditional interface mapping | [`reference/module-style-support.md`](reference/module-style-support.md) |
 | Lambda sketches per element type (entity, attribute, action, screen, node positioning); **grouped-aggregate reference-by-alias trap**; **silent renames**, default nodes per action kind, screen access (Anonymous role, role gating) | [`reference/patterns-by-element.md`](reference/patterns-by-element.md) |
-| **Logic beyond basic flows** — SQL (advanced query) nodes, For Each, exception handlers, exposed REST APIs, email sending, timers, site properties, locales, **O11 BPT processes** (`CreateProcess`, human/automatic activities, decisions) — verified recipes + what TrueChange does and doesn't catch | [`reference/logic-and-integrations.md`](reference/logic-and-integrations.md) |
+| **Logic beyond basic flows** — SQL (advanced query) nodes, For Each, exception handlers, exposed REST APIs, email sending, timers, site properties, locales and translations (`CreateOrUpdateTranslation`), **O11 BPT processes** (`CreateProcess`, human/automatic activities, decisions) — verified recipes + what TrueChange does and doesn't catch | [`reference/logic-and-integrations.md`](reference/logic-and-integrations.md) |
 | **Reactive Web** UI *creation* (screen scaffold, block/placeholder instancing, KPI tiles from `Card`, `List` rows, data-bound inline styles via `CreateExtendedProperty`, CSS-bar chart vs `OutSystemsCharts` dependency) | [`reference/reactive-ui-creation.md`](reference/reactive-ui-creation.md) |
 | **Reactive Web** verified widget-creation API (`IList`, `IDropdown`, `IIfWidget`, block instances, screen scaffolding, joins, M2M toggle, role checks) **plus the runner-crash traps** — read before writing widget code | [`reference/reactive-widget-api.md`](reference/reactive-widget-api.md) |
 | **Reactive Web** OutSystemsUI verified block catalog (~45 blocks: `Gallery`, `CardSectioned`, `Counter`, `MasterDetail`, `Tabs`, charts …), per-archetype composition recipes, and the full design-token system with exact values | [`reference/osui-verified-blocks.md`](reference/osui-verified-blocks.md) |
@@ -856,9 +856,14 @@ Current gaps:
   Workflows API and fails on an O11 module (`Process objects can't be children
   of Module objects`); its old examples are parked in
   [`examples/odc-workflows-unsupported-on-o11/`](examples/odc-workflows-unsupported-on-o11/).
-- **Translations can't be written.** `eSpace.GetOrCreateLocale(Culture.X)`
-  creates a locale and `eSpace.ApplyToTextResources(...)` walks the text
-  resources (read-only), but there is no typed API to set a translated value.
+- **Translations are writable, but no read tool shows them.** `CreateOrUpdateTranslation(culture, id, value)`
+  works on a Reactive `IMobileScreen` and `ITextWidget`, even though the generated
+  [`docs/`](docs/) list it only for Traditional screens. `getScreen` emits no translations and
+  `getLocales` lists locale names only, so read them with a throw-probe. **Deleting and
+  recreating a translated widget silently drops its translations**, and so does rebuilding UI
+  from `getScreen` read-back. Ids, reading, removal and what edits preserve:
+  [`reference/logic-and-integrations.md`](reference/logic-and-integrations.md) § "Locales and
+  translations" (verified 2026-11-16).
 
 - **No `getModelApiDoc` / `getModelApiExamples` analogue.** The static
   [`docs/`](docs/) and [`examples/`](examples/) folders are your reference.
@@ -1019,6 +1024,10 @@ Quick checklist (each already covered in detail above):
   adds a silently renamed duplicate (`X2`, outside its folder). Look the element up
   with `eSpace.ServerActions.Named("X")` (or the matching collection) and mutate it
   in place (§ 2).
+- Deleting and recreating a translated widget, or rebuilding UI from `getScreen`, which
+  shows no translations. Its translations are dropped with no TrueChange warning. Edit
+  or move widgets in place. To recreate one, probe its `ITranslation`s first and
+  re-apply them with `CreateOrUpdateTranslation` (§ 8).
 - **CS1503 `cannot convert from 'IForm' to 'IContainer'`.** Reactive widget parents
   share no common interface. `IForm`, `IContainer`, `IPlaceholderContentWidget`,
   `IList` and the rest each declare their own `CreateWidget<T>`, and an `IForm` is

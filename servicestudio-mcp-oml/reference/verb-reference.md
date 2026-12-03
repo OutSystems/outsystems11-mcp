@@ -252,7 +252,7 @@ namespaces define an `IExternalSite`).
 | `getImage` | `objectName`, `includeJson:"Never"` | One image |
 | `getScriptNames` | — | JSON array of JavaScript script names |
 | `getScript` | `objectName`, `includeJson:"Never"` | One script |
-| `getLocales` | `includeJson:"Never"` | Locales configured for the module |
+| `getLocales` | `includeJson:"Never"` | Locales configured for the module (names only, no translated values; see [`logic-and-integrations.md`](logic-and-integrations.md) § "Locales and translations") |
 
 ### State (per-session storage)
 

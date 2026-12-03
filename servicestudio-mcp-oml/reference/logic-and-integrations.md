@@ -184,12 +184,57 @@ Example: [`../examples/AddTimer.cs`](../examples/AddTimer.cs).
 
 ## Locales and translations
 
-- `eSpace.GetOrCreateLocale(OutSystems.Model.Enumerations.Culture.PT_PT)` creates a locale (verified).
-- `eSpace.ApplyToTextResources((obj, name, type, defaultValue) => …)` walks every translatable text
-  resource (178 on a near-empty Reactive module, starting with the built-in validation messages) —
-  read-only.
-- **There is no typed API to write a translated value**, and `LoadTextResources(path)` needs file
-  access, which the sandbox forbids. Translation work stays in Service Studio.
+Translations **can** be written per element with `CreateOrUpdateTranslation(culture, id, value)`.
+The generated [`../docs/`](../docs/) list it only on the Traditional `IWebScreen` / `IScreenAction`, but
+it compiles and works on a Reactive **`IMobileScreen`** and on a Reactive **`ITextWidget`**
+(`OutSystems.Model.UI.Mobile.Widgets`). Verified live on 2026-11-16 against a Reactive module. The
+translations survived the save, a reload of the working copy, and two `omlMerge`s into the live
+module. Example: [`../examples/AddScreenTranslations.cs`](../examples/AddScreenTranslations.cs).
+
+**Writing**
+
+- Create the locale first: `eSpace.GetOrCreateLocale(OutSystems.Model.Enumerations.Culture.PT_PT)`.
+  It is idempotent.
+- The `id` is the text-resource name. `eSpace.ApplyToTextResources((owner, id, type, defaultValue) => …)`
+  walks every translatable text resource with its owning element, so use it to find ids. It is
+  read-only, and listed 178 resources on a near-empty Reactive module, starting with the built-in
+  validation messages.
+  - A Text widget's id is `"Value"`.
+  - A screen title's id embeds a hash of the source text (`TitleExpression.1862713157.1`), so look
+    it up instead of hard-coding it. One call on that id creates **two** `ITranslation` objects
+    under the screen, because the title is also a `Title` resource. That is expected.
+  - Style-class literals (`ValueExpression.<hash>.1`, `Style.<hash>.1`) are text resources too.
+    Don't translate them.
+- A Reactive screen does **not** implement the Traditional `IWebScreen`. The cast throws
+  `Unable to cast object of type 'WebScreen'`, so call the method on `IMobileScreen` directly.
+- `LoadTextResources(path)` / `SaveTextResources(folder)` need file access, which the sandbox
+  forbids. Use per-element `CreateOrUpdateTranslation` instead.
+
+**Reading**
+
+- **No read tool shows translations.** `getScreen` emits no translation calls, and `getLocales` lists
+  only the locale names. To see them, use a throw-probe (§ 1.1 of SKILL.md):
+  `eSpace.GetAllDescendantsOfType<OutSystems.Model.ITranslation>()` gives `Culture` and `Value`.
+  Each one's `Parent` is a text resource whose `Parent` is the owning screen or widget.
+
+**Removing**
+
+- `ITranslation` is not an `IObject`, so it has no `Delete`. Casting to `IObject` throws.
+- Deleting the locale (`locale.Delete()`) removes all its translations.
+
+**Preserving existing translations when editing a screen** (verified 2026-11-16, 5 translations on one screen)
+
+- **Kept:** changing an unrelated property, adding a widget, re-setting the title to the same
+  text, moving a translated widget, and the `omlMerge` of all of these into the live module.
+- **Kept but stale:** changing a translated Text widget's `Text`. The old translation stays
+  attached to the new source text.
+- **Lost, silently:** deleting a translated widget and recreating it. TrueChange gives no
+  warning. Because `getScreen` doesn't show translations, rebuilding UI from its read-back drops
+  every translation on the rebuilt widgets. Edit and move widgets in place. If you must recreate
+  one, read its translations first with the probe above and write them back with
+  `CreateOrUpdateTranslation`.
+- Not yet verified: changing a screen title's text, whose id embeds a hash of that text, and
+  translations on Traditional modules.
 
 ## BPT processes (O11)
 
