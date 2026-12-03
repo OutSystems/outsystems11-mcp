@@ -10,7 +10,7 @@ field whose meaning changed. This skill is written for one contract, named in
 The first line of the server's instructions names it:
 
 ```
-Service Studio <version>, MCP contract 2.
+Service Studio <version>, MCP contract 3.
 ```
 
 The second line says where to get the latest skill (`https://github.com/OutSystems/outsystems11-mcp`)
@@ -22,11 +22,25 @@ Install it only if the user agrees. It loads in the next new session.
   description says the same: `This server speaks MCP contract <N>.`, then the skill pointer. On
   contract 1 it says neither.
 
+## Contract 2
+
+Releases from 11.55.99 until the first one that reports contract 3. They work as this skill
+describes, except for secret site properties:
+
+- Reads return the default value of a site property marked as Secret. Never read it out, print it
+  or pass it on.
+- `omlMerge` merges a change to that default and doesn't name it in `message`. Don't set, change
+  or remove it anyway ([`SKILL.md`](../SKILL.md) § 3.1).
+- Marking a site property as Secret keeps its default value in the module, and `message` doesn't
+  say so. Call `SetDefaultValue(null)` before you set `IsSecret = true`, as the properties pane
+  clears it too, and tell the user the default was removed.
+
 ## Contract 1
 
-Every release from 11.55.91 until the first one that reports a contract. These builds don't all
-have the same tools, so **check the live tool list** before relying on one, and where a tool's live
-description differs from this skill, trust the description. They come in three tool sets:
+Every release from 11.55.91 until the first one that reports a contract. Everything in
+[Contract 2](#contract-2) applies to these builds too. They don't all have the same tools, so
+**check the live tool list** before relying on one, and where a tool's live description differs
+from this skill, trust the description. They come in three tool sets:
 
 | The server advertises | Builds | What differs from contract 2 |
 | --- | --- | --- |

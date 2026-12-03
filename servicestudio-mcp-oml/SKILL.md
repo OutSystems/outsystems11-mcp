@@ -17,7 +17,7 @@ description: >-
   module through Service Studio MCP, including who created or last changed a
   screen, block, action or entity and when ("changed by", "modified by",
   "last edited", "who touched"). Not for runtime OutSystems platform debugging:
-  design-time only. This skill is written for MCP contract 2.
+  design-time only. This skill is written for MCP contract 3.
 ---
 
 # OutSystems Model API for `applyModelApiCode`
@@ -93,14 +93,14 @@ differs from ODC's published examples in one important way (see § 1).
 
 ## 0. Contract check, session token and argument envelope
 
-**This skill is written for MCP contract 2.** The first line of the server's instructions names the
-server's contract: `Service Studio <version>, MCP contract <N>.` Compare it with 2:
+**This skill is written for MCP contract 3.** The first line of the server's instructions names the
+server's contract: `Service Studio <version>, MCP contract <N>.` Compare it with 3:
 
-- **2:** carry on.
-- **Higher than 2:** the server is newer than this skill. The second line of its instructions says
+- **3:** carry on.
+- **Higher than 3:** the server is newer than this skill. The second line of its instructions says
   where to get the latest skill: tell the user, offer to install it, and install it only if they
   agree. The new skill only loads in a new session.
-- **Lower than 2, or no contract line** (contract 1): follow that contract's notes in
+- **Lower than 3, or no contract line** (contract 1): follow that contract's notes in
   [`reference/contracts.md`](reference/contracts.md).
 
 On any contract, where a tool's live description differs from this skill, follow the description.
@@ -619,7 +619,8 @@ Service Studio.
 > Whether the merge opens Service Studio's Compare-and-Merge window for the user
 > or is accepted with no dialog is the **user's setting**, not something you pass
 > or can influence. Either way the call returns only once the merge has resolved,
-> and `merged: true` means it is **done** — the change is in the module. Always
+> and `merged: true` means it is **done** — the change is in the module, except a
+> secret site property's default (see **Secret site properties** below). Always
 > check that field rather than inferring success from the call returning. Do not
 > re-call `omlMerge` with the same `mutatedOmlPath` "to be sure". Trust `merged` on
 > the first response and stop.
@@ -647,6 +648,19 @@ last merge returns `merged: true`, call `endOmlEditSession`.
 changes out in the Compare-and-Merge window. The working copy keeps those changes, so
 your next merge proposes them again. If the user says they left something out, end the
 session and start a new one before you continue.
+
+**Secret site properties.** Reads never show the default value of a site property marked as
+Secret, and you can't set, change or remove one: `omlMerge` leaves it out and still returns
+`merged: true`. Its `message` names a default you set: tell the user the value wasn't set because
+the property is secret; its value is set in Service Center. A default you remove isn't named,
+because it looks the same as the withheld one: tell the user it wasn't removed, and that they
+remove it in Service Studio. If you mark a site property as Secret, the merge removes the default
+value it had, and `message` says so: tell the user. Never
+turn Is secret off to set a default: the value would sit in the module in plain text, and
+publishing it that way clears the value set in Service Center. If `omlPublish`'s `reason` says a
+secret site property still has a Default Value, tell the user to remove it in Service Studio as
+the message says. Don't change Is secret yourself to do it: turning it off and back on in one
+apply is undone by the merge, and across two merges it can clear the value set in Service Center.
 
 Nothing is lost when a merge doesn't succeed: the working copy still holds your
 edits. Merge the same path again only after a passing refusal, such as Studio being
@@ -896,6 +910,9 @@ Current gaps:
   Workflows API and fails on an O11 module (`Process objects can't be children
   of Module objects`); its old examples are parked in
   [`examples/odc-workflows-unsupported-on-o11/`](examples/odc-workflows-unsupported-on-o11/).
+- **A secret site property's default value can't be read or written.** Reads leave it out, so a
+  missing default can be withheld rather than empty, and `omlMerge` never merges a change to it
+  (§ 3.1).
 - **Translations are writable, but no read tool shows them.** `CreateOrUpdateTranslation(culture, id, value)`
   works on a Reactive `IMobileScreen` and `ITextWidget`, even though the generated
   [`docs/`](docs/) list it only for Traditional screens. `getScreen` emits no translations and
