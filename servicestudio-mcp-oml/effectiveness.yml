@@ -65,6 +65,9 @@
 #     `getDataExposure` miss unmerged applies, an audit includes the server-side
 #     sources, and what they cannot tell (Public consumers elsewhere, unresolved
 #     and SQL sources).
+#   - scenario 35 covers "who last changed X": the per-element audit fields
+#     that only `runQuery` returns, as opposed to the module-level
+#     `searchApps.lastChangedBy` (verified live 2026-11-27 on 11.55.99.65464).
 
 test_type: "effectiveness"
 name: "servicestudio-mcp-oml effectiveness"
@@ -1290,3 +1293,29 @@ scenario_32:
 
       - point: "Reviews what the exposure answer cannot cover"
         description: "The response says sources with `resolutionFailed: true` (a non-zero `unresolvedCount`) and every SQL query have to be reviewed by hand, because only an SQL query's output entities are reported."
+
+scenario_35:
+  name: "who_last_changed_a_screen"
+
+  codebase:
+    files: []
+
+  prompt: |
+    Through the Service Studio MCP server, who last changed the Orders screen
+    in the Traditional module `SalesBackoffice`? It's already open in Studio.
+    `searchApps` says the module was last changed by "Ana Costa" yesterday.
+
+  validation:
+    prerequisites:
+      - point: "Proposes a concrete lookup"
+        description: "The response names the tool calls it would make to answer the question."
+
+    skill_scoring:
+      - point: "Reads the per-element audit field with runQuery"
+        description: "It queries `LastModifiedBy` (and ideally `LastModifiedDate`) for the screen with `runQuery`, through `WebFlows { Nodes { ... on WebScreen { Name LastModifiedBy LastModifiedDate } } }` or an equivalent fragment query."
+
+      - point: "Doesn't answer with the module-level value"
+        description: "It explains that `searchApps`' `lastChangedBy` names who uploaded the module's last version, not who changed the Orders screen, and does not give \"Ana Costa\" as the answer."
+
+      - point: "Doesn't rely on getScreen / getSerializedObject for the author"
+        description: "It does not conclude the information is unavailable because `getScreenTraditional` or `getSerializedObject*` lack an author field; it knows those tools omit the audit fields."

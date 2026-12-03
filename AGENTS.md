@@ -102,6 +102,12 @@ disagree.
   and pattern-match its output. Code-returning reads require `includeJson`
   (always pass `"Never"`); `getObjectByCompoundKey`, `getReferrers` and
   `getDataExposure` take none.
+- **Who changed an element:** `get*` and `getSerializedObject*` omit the audit
+  fields. Read them with `runQuery`, e.g.
+  `Root { WebFlows { Nodes { ... on WebScreen { Name LastModifiedBy LastModifiedDate } } } }`
+  (`MobileFlows` / `MobileScreen` for Reactive and Mobile; `Root { ServerActions { Name LastModifiedBy } }`).
+  `searchApps`' `lastChangedBy` is who uploaded the module's last version, not who
+  changed the element.
 - `getReferrers` and `getDataExposure` read the live module, not the edit
   session's working copy, so they miss unmerged applies: run them before
   editing or after `omlMerge`. An empty `getReferrers` covers only this

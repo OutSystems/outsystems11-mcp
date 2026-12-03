@@ -13,7 +13,10 @@ description: >-
   tools. Use when calling `applyModelApiCode`, working with the Service Studio
   MCP oml tools, editing an open module via Service Studio MCP, editing or
   modifying `.oml`, writing Model API code, or asking to add an entity /
-  attribute via the Model API. Not for runtime OutSystems platform debugging:
+  attribute via the Model API. Also use for read-only questions about an O11
+  module through Service Studio MCP, including who created or last changed a
+  screen, block, action or entity and when ("changed by", "modified by",
+  "last edited", "who touched"). Not for runtime OutSystems platform debugging:
   design-time only. This skill is written for MCP contract 2.
 ---
 
@@ -72,6 +75,8 @@ differs from ODC's published examples in one important way (see § 1).
   `endOmlEditSession` / `omlReset` / `omlMerge` tools.
 - Finding, opening or closing a module through Service Studio MCP
   (`searchApps`, `openModule`, `closeModule`).
+- Answering who created or last changed an element, and when (§ 2, "Who changed
+  it").
 - Writing C# Model API code — entities, attributes, screens, server / client
   actions, structures, roles, integrations — that targets `IESpace`.
 - Reasoning about the per-module edit session and session pointer, the
@@ -309,7 +314,7 @@ or the edit needs detail. A module summary built from one getter per element too
 | `getObjectByCompoundKey` | **You already hold a compound key** (an object address) for a screen action, which has no tool of its own, or for something nested inside a screen, block or action (a widget, variable, aggregate or node): read that one object instead of its owner. A key for a screen, block, role, server, client or service action, or anything else that has a tool of its own: use that tool |
 | `getReferrers` | **What uses an element in this module**, before you delete or rename it. `name` + `type` list every caller and consumer. Empty means nothing in this module: a Public element can still be used by other modules |
 | `getDataExposure` | **What reaches the browser**, for a security or data-exposure audit: every aggregate, SQL query, data action and variable with the entities and attributes it exposes, grouped by entity. `includeServerSide` adds server-side aggregates and session variables. For an audit pass `includeServerSide: true`: the default leaves out the aggregates and SQL queries inside server actions, yet a server action that a client action calls sends its outputs to the browser. A starting point, not the audit: review by hand every source with `resolutionFailed: true` (`unresolvedCount` above 0) and every SQL query, which reports only its output entities |
-| `runQuery` | Generic ModelQL query against the eSpace — use when no specific read tool fits. Query always starts with `Root { … }` |
+| `runQuery` | Generic ModelQL query against the eSpace — use when no specific read tool fits. Query always starts with `Root { … }`. **The only read tool that returns the audit fields** (who changed what, see below) |
 | `getValidationMessages` | TrueChange validation messages against the current pointer's OML; optional `filter` of `info` / `warning` / `error` |
 | `listOpenModules` | The open modules (one row per tab, with `tabId`), each with `moduleType` (see § 4.1). `listApps` on early contract 1 builds |
 | `searchApps` | The environment's modules, open or not, grouped by application (§ 0.1) |
@@ -322,6 +327,41 @@ they take no snapshot, are safe in parallel, and miss your unmerged applies, so 
 before editing or after `omlMerge`. See
 [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md).
 Full catalogue with input shapes: [`reference/verb-reference.md`](reference/verb-reference.md).
+
+### Who changed it: per-element audit fields
+
+Every top-level element (screen, web/mobile block, server/client/service action,
+entity, structure, …) stores `CreatedBy`, `LastModifiedBy`, `LastModifiedDate`,
+`LastMergedBy` and `LastMergedDate`. **`get*`, `getSerializedObject*` and
+`getObjectByCompoundKey` leave these fields out**, so it's wrong to say "the model has
+no changed-by field" after reading an element with them. Read them with `runQuery`:
+
+```graphql
+# Screens (Traditional: WebFlows / WebScreen; Reactive & Mobile: MobileFlows / MobileScreen)
+Root { WebFlows { Name Nodes { ... on WebScreen { Name CreatedBy LastModifiedBy LastModifiedDate } } } }
+# Blocks
+Root { WebFlows { Name Nodes { ... on WebBlock { Name LastModifiedBy LastModifiedDate } } } }
+# Actions, entities and the other Root collections take the fields directly
+Root { ServerActions { Name LastModifiedBy LastModifiedDate } }
+```
+
+- The fragment `... on WebScreen` is required: a flow's `Nodes` also holds types with no
+  `Name` (`GoToDestination`, …), and selecting `Name` without a fragment fails the whole query.
+  Nodes of other types come back as `{}`: skip them.
+- Values are Service Studio short usernames (`pvo`), not full names, and dates have no
+  timezone. Unset values come back as `null` and `0001-01-01T00:00:00`: report those as
+  "not recorded", not as a date.
+- **Don't answer with `searchApps`' `lastChangedBy` / `lastChangedAt`.** They describe the
+  module's last uploaded version, so they name whoever published last, whatever they touched.
+  If you show both, label which is which.
+- Several elements with the identical `LastModifiedDate` were usually saved in one go: say so
+  when it matters.
+- `Root` (`ESpace`) itself has none of these fields. Widgets and nodes inside a screen
+  were not checked.
+
+Verified 2026-11-27 on 11.55.99.65464, Traditional module (`WebScreen`, `WebBlock`, `Entities`,
+`ServerActions`; `Structures` accepts the fields). The `MobileFlows` / `MobileScreen` form follows the same pattern but
+was not verified live.
 
 > **Outside an edit session, read one module one call at a time** (the sidecar reads;
 > `getReferrers` and `getDataExposure` take no snapshot). A read that finds
