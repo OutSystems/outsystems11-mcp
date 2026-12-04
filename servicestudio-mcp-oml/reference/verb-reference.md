@@ -7,7 +7,7 @@ a per-connection user-consent prompt. A connection attempt before the user has
 started it fails with `ConnectionRefused`. **Tool names are camelCase, with no
 `oml_` prefix.**
 
-Tools fall into three buckets:
+Tools fall into four buckets:
 
 - **Native host tools** that act on the live Service Studio session directly:
   `createSessionToken`, `listOpenModules`, `searchApps`, `openModule`,
@@ -19,6 +19,10 @@ Tools fall into three buckets:
   `%TEMP%\ServiceStudio.MCPServer\<runId>-in.oml`. It runs the bundled sidecar and returns
   the result. One child process per call. Outside an edit session, don't call them in
   parallel on one module: see [`../SKILL.md`](../SKILL.md) § 2.
+- **In-process reads of the live module**: `getReferrers` and `getDataExposure`. They read the
+  module open in Service Studio, never the edit session's working copy, so they miss unmerged
+  applies: run them before editing or after `omlMerge`. They take no snapshot, so they are safe
+  in parallel. Neither takes `includeJson`.
 - **The write tool** `applyModelApiCode`, which works the same way but needs an edit
   session, injects the save, and advances the working copy on success.
 
@@ -266,9 +270,16 @@ namespaces define an `IExternalSite`).
 | `getSerializedObject` | — | Raw JSON serialization of an object |
 | `getSerializedObjectByKey` | `objectKey:string` | Object fetched by key, serialized as JSON |
 | `getSerializedObjectByNameAndType` | `objectName:string`, `objectType:string` (fully-qualified model interface, e.g. `OutSystems.Model.Data.IServerEntity`) | Object fetched by name+type, serialized as JSON |
+| `getObjectByCompoundKey` | `objectCompoundKey:string` (an object address, e.g. `/NRWebFlows.15JknNSso0m4DVQpt5JV6w/NodesShownInESpaceTree.p6XvuJYzsUGg8zneWK7lbg/Widgets.fNPE_tNqcUiapRRopGTB3g`, a widget) | The object as **Model API code**, not JSON. For objects with no tool of their own (a screen action, or a widget, variable, aggregate or node inside a screen, block or action); a key for something that has its own tool (a screen, block, role, server, client or service action…) is better read with that tool |
+| `getReferrers` | `name:string` (the element's name; a nested target is a path such as `Entity.Attribute` or `Owner/Name`), `type:string` (the element's kind, e.g. `entity`, `serverAction`, `screen`, `attribute`, `aggregate`; or `compoundKey`, with `name` = a referrer's own `compoundKey`, to query again from it) | `{ referrers: [{ name, kind, compoundKey, location }], count }` — every reference to the element found in **this module**, empty when nothing in it uses it (a Public element can still be used by other modules). `compoundKey` is rarely null. A `name` that matches several elements fails and lists each candidate with its compound key: query again with `type: "compoundKey"` |
+| `getDataExposure` | optional `includeServerSide:bool` (default `false`: only sources on screens and blocks; `true` adds server-side aggregates and session variables), optional `includeSources:bool` (default `true`; `false` returns only `distinctAttributes`, `count` and `unresolvedCount`) | `{ byEntity: [{ entity, sources }], ungroupedSources, count, distinctAttributes, unresolvedCount }` — the aggregates, SQL queries, data actions and variables that expose data, grouped by source entity; `ungroupedSources` holds variables and sources with no resolved entity. A non-zero `unresolvedCount` means `distinctAttributes` may be incomplete; a source with `resolutionFailed: true` and every SQL query (only its output entities are reported, not the selected columns) need a manual review. For an audit pass `includeServerSide: true`: the default leaves out the aggregates and SQL queries inside server actions, yet a server action that a client action calls sends its outputs to the browser |
 
 > `getValidationMessages` replaces the old
 > `oml_get_true_change_errors_and_warnings`.
+
+> **`getReferrers`' `compoundKey` is a machine address, not for display.** Pass it to
+> `getReferrers` (`type: "compoundKey"`) or `getObjectByCompoundKey`, and show the user
+> the `location` instead. With no `compoundKey`, use `name` and `location`.
 
 ## Native host tools
 

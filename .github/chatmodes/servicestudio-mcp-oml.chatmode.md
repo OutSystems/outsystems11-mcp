@@ -99,11 +99,18 @@ dialect you must emit. Key reads: `getDataModel`, `getStructures`,
 - Code-returning reads (`getDataModel`, `getStructures`, `get<Element>`…)
   take `input: { eSpaceName, includeJson: "Never" }` — `includeJson` is
   required; always pass `"Never"`. By-name reads add `objectName`.
+  `getObjectByCompoundKey` takes `objectCompoundKey` instead, and it, `getReferrers`
+  and `getDataExposure` take no `includeJson`.
+- `getReferrers` and `getDataExposure` read the live module, not the edit
+  session's working copy, so they miss unmerged applies: run them before
+  editing or after `omlMerge`. An empty `getReferrers` covers only this
+  module, so a Public element can still be used by other modules.
 - **Read-back is creation code — never replay it to edit.** It creates a silently
   renamed duplicate (`X2`, outside its folder). Look the element up
   (`eSpace.ServerActions.Named("X")`, which finds actions in folders) and mutate it
   in place.
-- **Outside an edit session, read one module one call at a time.** Parallel reads can
+- **Outside an edit session, read one module one call at a time** (`getReferrers`
+  and `getDataExposure` excepted). Parallel reads can
   fail with `OML not found: …-in.oml`; run the failed read again on its own.
 - Full catalogue + input shapes: `servicestudio-mcp-oml/reference/verb-reference.md`.
 
@@ -238,7 +245,8 @@ recipes: `servicestudio-mcp-oml/reference/traditional-patterns.md` and
 - Skipping the read before the write.
 - Looking up System/referenced entities in `eSpace.Entities` (local-only) —
   resolve via `eSpace.References.Named("(System)")`.
-- Forgetting `includeJson: "Never"` on code-returning reads.
+- Forgetting `includeJson: "Never"` on code-returning reads (but not on
+  `getObjectByCompoundKey`, which takes none).
 - Treating a clean response as proof of mutation (verify with a `get*`).
 - Ignoring `validationMessages` entries whose `type` is `"Error"`.
 - Skipping `createSessionToken`, requesting a second token, or sending flat

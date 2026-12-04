@@ -55,7 +55,8 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
   `applyModelApiCode` on a module; without it the apply fails with `No OML edit session
   is started`. A merge doesn't end the session. Call `endOmlEditSession` once the last
   merge returned `merged: true` (SKILL.md § 2.1).
-- **Outside an edit session, read one module one call at a time.** Parallel reads can
+- **Outside an edit session, read one module one call at a time** (`getReferrers`
+  and `getDataExposure` excepted). Parallel reads can
   fail with `OML not found: …-in.oml`; run the failed read again on its own (SKILL.md § 2).
 - The `code` arg is a **full `Action<IESpace>` lambda**: `eSpace => { … }`.
   - The parameter must be literally **`eSpace`**.
@@ -71,7 +72,12 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
   nothing is saved, and `validationMessages` are still returned.
 - **Read before you write:** call `getDataModel` (or the matching `get*`) first
   and pattern-match its output. Code-returning reads require `includeJson`
-  (always pass `"Never"`).
+  (always pass `"Never"`); `getObjectByCompoundKey`, `getReferrers` and
+  `getDataExposure` take none.
+- `getReferrers` and `getDataExposure` read the live module, not the edit
+  session's working copy, so they miss unmerged applies: run them before
+  editing or after `omlMerge`. An empty `getReferrers` covers only this
+  module, so a Public element can still be used by other modules.
 - **Edit in place; never replay read-back.** `get*` output is *creation* code;
   replaying it makes a silently renamed duplicate (`X2`, outside its folder).
   Look the element up (`eSpace.ServerActions.Named("X")`, which finds actions in

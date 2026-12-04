@@ -34,6 +34,11 @@ description differs from this skill, trust the description. They come in three t
 | `listOpenModules` and `searchApps`, but no `openModule` | From 11.55.98.65437 | No way to open or close a module: ask the user to open it in Service Studio |
 | `listOpenModules`, `searchApps`, `openModule` and `closeModule` | From 11.55.99.65452 | The module tools work as this skill describes, plus reference rows (see below) |
 
+Three read tools are missing on the older builds: `getDataExposure` before 11.55.94.65313,
+`getObjectByCompoundKey` before 11.55.97.65389 and `getReferrers` before 11.55.99.65457. A tool
+the server doesn't list is not a result: without `getReferrers`, tell the user the usage could not
+be checked, never that nothing uses the element.
+
 What to do with each tool set: [`module-discovery.md`](module-discovery.md) § "Which tools your
 Service Studio has".
 

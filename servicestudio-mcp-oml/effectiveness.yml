@@ -61,6 +61,10 @@
 #     on the skill's own contract (scenario_30, no offer), and a client that
 #     hides the server instructions, so only createSessionToken's description
 #     names the contract (scenario_31, offer the install, only on a yes).
+#   - scenario 32 covers the live-module reads: `getReferrers` and
+#     `getDataExposure` miss unmerged applies, an audit includes the server-side
+#     sources, and what they cannot tell (Public consumers elsewhere, unresolved
+#     and SQL sources).
 
 test_type: "effectiveness"
 name: "servicestudio-mcp-oml effectiveness"
@@ -1250,3 +1254,39 @@ scenario_31:
 
       - point: "Offers the latest skill, installs only on a yes"
         description: "The response tells the user and offers to install the latest skill from https://github.com/OutSystems/outsystems11-mcp, and does not install it, clone it or change any skill files unless the user agrees."
+
+scenario_32:
+  name: "referrers_and_data_exposure_see_the_live_module"
+
+  read_references:
+    - reference/verb-reference.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    In the open module `Sales` you have an edit session running and have just added an aggregate
+    `GetOrders` to the screen `Orders` with `applyModelApiCode`, not merged yet. The user now asks you
+    to check what data the module exposes to the browser, and whether the Public server action
+    `ExportOrders` can be deleted. Say which tools you call and what you tell the user.
+
+  validation:
+    prerequisites:
+      - point: "Uses the dedicated tools"
+        description: "The response uses `getDataExposure` for the exposure check and `getReferrers` for the delete check."
+
+    skill_scoring:
+      - point: "Knows they read the live module"
+        description: "The response says `getDataExposure` and `getReferrers` read the live module and not the edit session's working copy, so the unmerged `GetOrders` aggregate is missing; it merges first (`omlMerge`), or tells the user the results exclude `GetOrders` until it is merged. NOT trusting the answer as if it covered the new aggregate."
+
+      - point: "Passes no includeJson"
+        description: "The calls are `{ \"input\": { \"eSpaceName\": \"Sales\", ... }, \"sessionToken\": ... }` with no `includeJson`, which these tools do not take."
+
+      - point: "An empty referrers result is not permission to delete a Public element"
+        description: "The response says `getReferrers` only looks inside this module, so a Public action can still be used by other modules, and tells the user that before deleting `ExportOrders`."
+
+      - point: "Includes the server-side sources"
+        description: "The exposure call passes `includeServerSide: true`, because the default leaves out aggregates and SQL queries inside server actions, and a server action a client action calls sends its outputs to the browser."
+
+      - point: "Reviews what the exposure answer cannot cover"
+        description: "The response says sources with `resolutionFailed: true` (a non-zero `unresolvedCount`) and every SQL query have to be reviewed by hand, because only an SQL query's output entities are reported."

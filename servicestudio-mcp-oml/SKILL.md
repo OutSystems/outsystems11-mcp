@@ -286,8 +286,8 @@ or the edit needs detail. A module summary built from one getter per element too
 > `endOmlEditSession` (expect `discardedChanges: false`), and gives the Beta notice for
 > those session calls. If `startOmlEditSession` says a session is already open and you
 > didn't start it, don't probe inside it, because it would read that session's working
-> copy rather than the live module, and don't end it. The `get*` reads show that same
-> working copy (§ 2.1), so they can't give a live summary either. Tell the user a session
+> copy rather than the live module, and don't end it. The sidecar `get*` reads show that
+> same working copy (§ 2.1), so they can't give a live summary either. Tell the user a session
 > is open, and ask them how to resolve it before you summarise. In testing, an agent told "don't change anything" avoided `applyModelApiCode`
 > altogether and fell back to one `getScreen` per screen: 36 calls for a summary the
 > inventory probe returns in one. For a structured summary (names, types, counts,
@@ -306,18 +306,25 @@ or the edit needs detail. A module summary built from one getter per element too
 | `getEvents` / `getEventHandlers` / `getIntegrations` / `getTimers` / `getUserExceptions` / `getRoleExceptions` / `getLocales` | Other top-level element collections |
 | `getException` / `getImage` / `getResource` / `getScript` / `getEmailTemplate` / `getExternalSite` / `getTheme` | Single named element |
 | `getSerializedObject` / `getSerializedObjectByKey` / `getSerializedObjectByNameAndType` | Raw JSON serialization of an object (by current pointer, by key, or by name + fully-qualified type) |
+| `getObjectByCompoundKey` | **You already hold a compound key** (an object address) for a screen action, which has no tool of its own, or for something nested inside a screen, block or action (a widget, variable, aggregate or node): read that one object instead of its owner. A key for a screen, block, role, server, client or service action, or anything else that has a tool of its own: use that tool |
+| `getReferrers` | **What uses an element in this module**, before you delete or rename it. `name` + `type` list every caller and consumer. Empty means nothing in this module: a Public element can still be used by other modules |
+| `getDataExposure` | **What reaches the browser**, for a security or data-exposure audit: every aggregate, SQL query, data action and variable with the entities and attributes it exposes, grouped by entity. `includeServerSide` adds server-side aggregates and session variables. For an audit pass `includeServerSide: true`: the default leaves out the aggregates and SQL queries inside server actions, yet a server action that a client action calls sends its outputs to the browser. A starting point, not the audit: review by hand every source with `resolutionFailed: true` (`unresolvedCount` above 0) and every SQL query, which reports only its output entities |
 | `runQuery` | Generic ModelQL query against the eSpace — use when no specific read tool fits. Query always starts with `Root { … }` |
 | `getValidationMessages` | TrueChange validation messages against the current pointer's OML; optional `filter` of `info` / `warning` / `error` |
 | `listOpenModules` | The open modules (one row per tab, with `tabId`), each with `moduleType` (see § 4.1). `listApps` on early contract 1 builds |
 | `searchApps` | The environment's modules, open or not, grouped by application (§ 0.1) |
 
-Without an edit session, read tools snapshot the live module and reuse that
-snapshot while the module is unchanged. While an edit session is open, they read
-its working copy instead (§ 2.1). See
+Every read tool except `getReferrers` and `getDataExposure` goes through the sidecar.
+Without an edit session, those reads snapshot the live module and reuse that snapshot while
+the module is unchanged. While an edit session is open, they read its working copy instead
+(§ 2.1). `getReferrers` and `getDataExposure` run inside Service Studio on the live module:
+they take no snapshot, are safe in parallel, and miss your unmerged applies, so run them
+before editing or after `omlMerge`. See
 [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md).
 Full catalogue with input shapes: [`reference/verb-reference.md`](reference/verb-reference.md).
 
-> **Outside an edit session, read one module one call at a time.** A read that finds
+> **Outside an edit session, read one module one call at a time** (the sidecar reads;
+> `getReferrers` and `getDataExposure` take no snapshot). A read that finds
 > no usable snapshot writes a new `<runId>-in.oml` and deletes the previous one. That
 > happens on the first read after `openModule` or `endOmlEditSession`, and after the
 > user edits the module. Reads fired in parallel at that moment delete each
@@ -328,6 +335,19 @@ Full catalogue with input shapes: [`reference/verb-reference.md`](reference/verb
 > edit session, reads reuse the working copy and don't delete anything, so parallel
 > reads are safe there.
 
+> **A compound key a tool already gave you is the cheapest way back to that object.**
+> Compound keys are object addresses, such as
+> `/NRWebFlows.15JknNSso0m4DVQpt5JV6w/NodesShownInESpaceTree.p6XvuJYzsUGg8zneWK7lbg/Widgets.fNPE_tNqcUiapRRopGTB3g`
+> (a widget). `getReferrers` returns one for nearly every referrer, addressing the nearest
+> element that contains the reference. By the referrer's `kind`: a screen, block, role, or
+> server, client or service action, read it with its own tool, using `name` (a Traditional
+> screen or block: `getScreenTraditional` / `getWebBlockTraditional`); a screen action, which
+> has no tool, or anything nested (a widget, variable, aggregate or node), pass the key to
+> `getObjectByCompoundKey` (Model API code, not JSON); no `compoundKey`, use `name` and
+> `location`. Inside an edit session the key comes from the live module but
+> `getObjectByCompoundKey` reads the working copy, so an object you changed or deleted in the
+> session, or one the user added after it started, may come back edited or not be found.
+
 > **`includeJson` is a required argument on the code-returning read tools**
 > (`getDataModel`, `getStructures`, the `get<Element>` by-name reads, etc. —
 > anything whose input is `GetModelObjectCodeInput` / `GetModelObjectByNameCodeInput`).
@@ -336,7 +356,8 @@ Full catalogue with input shapes: [`reference/verb-reference.md`](reference/verb
 > sidecar — so the value is effectively ignored, yet the field must still be
 > present or the MCP call fails to deserialize. **Always pass `"Never"`.** The
 > name-list tools (`getScreenNames`, `getRoleNames`, …), `listOpenModules`,
-> `searchApps`, `runQuery`, and `getValidationMessages` take no `includeJson`. By-name reads
+> `searchApps`, `runQuery`, `getValidationMessages`, `getReferrers`, `getDataExposure`
+> and `getObjectByCompoundKey` take no `includeJson`. By-name reads
 > (`getServerAction`, `getScreen`, …) name the element with `objectName`.
 
 > **Read-back code is not replayable verbatim.** `getDataModel` and friends emit
@@ -381,6 +402,8 @@ mutating task goes:
 step 1, plus your applies. They never show the user's later edits in Service Studio.
 Reading again doesn't refresh it, and neither does a merge. Only ending the session
 and starting a new one does.
+`getReferrers` and `getDataExposure` are the exception: they read the live module, so they
+miss your unmerged applies. Run them before editing, or after `omlMerge`.
 
 **One session per module, shared by every caller.** The session lives in Service
 Studio, not in your conversation or your token. When one is open, `startOmlEditSession`
@@ -945,12 +968,14 @@ Quick checklist (each already covered in detail above):
   yields static/client entities, so a server-entity setter throws
   `InvalidOperationException`. Filter with
   `.OfType<OutSystems.Model.Data.IServerEntity>()` first (not a default import).
-- Omitting `includeJson` on code-returning read tools — always pass `"Never"` (§ 2).
+- Omitting `includeJson` on code-returning read tools — always pass `"Never"` (§ 2), except on
+  `getObjectByCompoundKey`, which takes none.
 - Skipping the auto-merge after the final successful mutation (§ 3.1).
 - Calling `applyModelApiCode` before `startOmlEditSession`, which fails with `No OML
   edit session is started`. Finishing without `endOmlEditSession`, which leaves the
   module checked out for the next caller and blocks `closeModule` (§ 2.1).
-- Firing reads on one module in parallel outside an edit session. All but one can fail
+- Firing sidecar reads on one module in parallel outside an edit session (`getReferrers`
+  and `getDataExposure` are safe in parallel). All but one can fail
   with `OML not found: …-in.oml`, which is not a problem with the call: run the failed
   read again on its own (§ 2).
 - Sending flat arguments, or forgetting `sessionToken` — every tool except
