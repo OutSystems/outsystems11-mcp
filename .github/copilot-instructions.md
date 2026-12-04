@@ -102,6 +102,7 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
   Studio's Compare-and-Merge window, then `endOmlEditSession`. Skip the merge only for
   read-only tasks or when nothing saved.
 - **`merged: false` ("The merge failed. See the log for details.")**: the reason is only in a Service Studio dialog. Ask the user what it says, `endOmlEditSession` and `startOmlEditSession` again, re-apply without the cause, and merge the new path. Never set `Theme.IconLibrary`: contract 1 builds can reject the whole merge (`servicestudio-mcp-oml/reference/contracts.md`). Editing the theme stylesheet is fine, and the sidecar's `InvalidIconLibrary` error it causes is expected; merge anyway (SKILL.md § 3.1).
+- **Cancelled merge, or `omlMerge` aborted by a client timeout**: ask the user what they chose. Don't merge again or apply a variant on your own, and don't re-call an aborted `omlMerge` (it opens a second merge window). Don't end the session until the user says how to proceed: ending it discards every unmerged edit. A cancelled change stays in the working copy, so undo it in your next apply, or start a new session only if nothing else in the working copy needs keeping (`servicestudio-mcp-oml/reference/mcp-session-pointer.md`, "Cancelled or aborted merges").
 - **Call `omlRefreshReferences` outside an edit session** — inside one it ends a
   session with unmerged edits, or leaves the working copy without the refreshed
   references (SKILL.md § 3.2). **`omlPublish` only when
