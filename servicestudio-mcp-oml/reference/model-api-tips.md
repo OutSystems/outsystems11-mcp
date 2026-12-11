@@ -16,6 +16,7 @@ Users name properties the way Service Studio's Properties pane shows them. The r
 |---|---|---|---|
 | API Consumer | Exposed REST API, Advanced | `IRestService.Interoperability` | ODC → `Yes`; External system or other → `No` |
 | API Producer | Consumed REST API, Advanced | `IRestClient.Interoperability` | ODC → `Yes`; External system or other → `No` |
+| "Changed by", "modified by", "last edited by", "who touched" (user wording) | Any screen, block, action, entity, … | `LastModifiedBy`, `LastModifiedDate` (also `CreatedBy`, `LastMergedBy`, `LastMergedDate`) | Short username (e.g. `pvo`) and a timezone-less date; `null` / `0001-01-01T00:00:00` when not recorded. Only `runQuery` returns them (SKILL.md § 2, "Who changed it") |
 
 A property hidden in the Properties pane (e.g. API Consumer while the `ShowInteroperability` feature toggle is off) still shows up in the read output with its current value.
 

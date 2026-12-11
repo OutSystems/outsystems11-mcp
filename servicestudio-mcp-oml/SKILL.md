@@ -13,8 +13,11 @@ description: >-
   tools. Use when calling `applyModelApiCode`, working with the Service Studio
   MCP oml tools, editing an open module via Service Studio MCP, editing or
   modifying `.oml`, writing Model API code, or asking to add an entity /
-  attribute via the Model API. Not for runtime OutSystems platform debugging:
-  design-time only. This skill is written for MCP contract 2.
+  attribute via the Model API. Also use for read-only questions about an O11
+  module through Service Studio MCP, including who created or last changed a
+  screen, block, action or entity and when ("changed by", "modified by",
+  "last edited", "who touched"). Not for runtime OutSystems platform debugging:
+  design-time only. This skill is written for MCP contract 3.
 ---
 
 # OutSystems Model API for `applyModelApiCode`
@@ -72,6 +75,8 @@ differs from ODC's published examples in one important way (see § 1).
   `endOmlEditSession` / `omlReset` / `omlMerge` tools.
 - Finding, opening or closing a module through Service Studio MCP
   (`searchApps`, `openModule`, `closeModule`).
+- Answering who created or last changed an element, and when (§ 2, "Who changed
+  it").
 - Writing C# Model API code — entities, attributes, screens, server / client
   actions, structures, roles, integrations — that targets `IESpace`.
 - Reasoning about the per-module edit session and session pointer, the
@@ -88,14 +93,14 @@ differs from ODC's published examples in one important way (see § 1).
 
 ## 0. Contract check, session token and argument envelope
 
-**This skill is written for MCP contract 2.** The first line of the server's instructions names the
-server's contract: `Service Studio <version>, MCP contract <N>.` Compare it with 2:
+**This skill is written for MCP contract 3.** The first line of the server's instructions names the
+server's contract: `Service Studio <version>, MCP contract <N>.` Compare it with 3:
 
-- **2:** carry on.
-- **Higher than 2:** the server is newer than this skill. The second line of its instructions says
+- **3:** carry on.
+- **Higher than 3:** the server is newer than this skill. The second line of its instructions says
   where to get the latest skill: tell the user, offer to install it, and install it only if they
   agree. The new skill only loads in a new session.
-- **Lower than 2, or no contract line** (contract 1): follow that contract's notes in
+- **Lower than 3, or no contract line** (contract 1): follow that contract's notes in
   [`reference/contracts.md`](reference/contracts.md).
 
 On any contract, where a tool's live description differs from this skill, follow the description.
@@ -309,7 +314,7 @@ or the edit needs detail. A module summary built from one getter per element too
 | `getObjectByCompoundKey` | **You already hold a compound key** (an object address) for a screen action, which has no tool of its own, or for something nested inside a screen, block or action (a widget, variable, aggregate or node): read that one object instead of its owner. A key for a screen, block, role, server, client or service action, or anything else that has a tool of its own: use that tool |
 | `getReferrers` | **What uses an element in this module**, before you delete or rename it. `name` + `type` list every caller and consumer. Empty means nothing in this module: a Public element can still be used by other modules |
 | `getDataExposure` | **What reaches the browser**, for a security or data-exposure audit: every aggregate, SQL query, data action and variable with the entities and attributes it exposes, grouped by entity. `includeServerSide` adds server-side aggregates and session variables. For an audit pass `includeServerSide: true`: the default leaves out the aggregates and SQL queries inside server actions, yet a server action that a client action calls sends its outputs to the browser. A starting point, not the audit: review by hand every source with `resolutionFailed: true` (`unresolvedCount` above 0) and every SQL query, which reports only its output entities |
-| `runQuery` | Generic ModelQL query against the eSpace — use when no specific read tool fits. Query always starts with `Root { … }` |
+| `runQuery` | Generic ModelQL query against the eSpace — use when no specific read tool fits. Query always starts with `Root { … }`. **The only read tool that returns the audit fields** (who changed what, see below) |
 | `getValidationMessages` | TrueChange validation messages against the current pointer's OML; optional `filter` of `info` / `warning` / `error` |
 | `listOpenModules` | The open modules (one row per tab, with `tabId`), each with `moduleType` (see § 4.1). `listApps` on early contract 1 builds |
 | `searchApps` | The environment's modules, open or not, grouped by application (§ 0.1) |
@@ -322,6 +327,41 @@ they take no snapshot, are safe in parallel, and miss your unmerged applies, so 
 before editing or after `omlMerge`. See
 [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md).
 Full catalogue with input shapes: [`reference/verb-reference.md`](reference/verb-reference.md).
+
+### Who changed it: per-element audit fields
+
+Every top-level element (screen, web/mobile block, server/client/service action,
+entity, structure, …) stores `CreatedBy`, `LastModifiedBy`, `LastModifiedDate`,
+`LastMergedBy` and `LastMergedDate`. **`get*`, `getSerializedObject*` and
+`getObjectByCompoundKey` leave these fields out**, so it's wrong to say "the model has
+no changed-by field" after reading an element with them. Read them with `runQuery`:
+
+```graphql
+# Screens (Traditional: WebFlows / WebScreen; Reactive & Mobile: MobileFlows / MobileScreen)
+Root { WebFlows { Name Nodes { ... on WebScreen { Name CreatedBy LastModifiedBy LastModifiedDate } } } }
+# Blocks
+Root { WebFlows { Name Nodes { ... on WebBlock { Name LastModifiedBy LastModifiedDate } } } }
+# Actions, entities and the other Root collections take the fields directly
+Root { ServerActions { Name LastModifiedBy LastModifiedDate } }
+```
+
+- The fragment `... on WebScreen` is required: a flow's `Nodes` also holds types with no
+  `Name` (`GoToDestination`, …), and selecting `Name` without a fragment fails the whole query.
+  Nodes of other types come back as `{}`: skip them.
+- Values are Service Studio short usernames (`pvo`), not full names, and dates have no
+  timezone. Unset values come back as `null` and `0001-01-01T00:00:00`: report those as
+  "not recorded", not as a date.
+- **Don't answer with `searchApps`' `lastChangedBy` / `lastChangedAt`.** They describe the
+  module's last uploaded version, so they name whoever published last, whatever they touched.
+  If you show both, label which is which.
+- Several elements with the identical `LastModifiedDate` were usually saved in one go: say so
+  when it matters.
+- `Root` (`ESpace`) itself has none of these fields. Widgets and nodes inside a screen
+  were not checked.
+
+Verified 2026-11-27 on 11.55.99.65464, Traditional module (`WebScreen`, `WebBlock`, `Entities`,
+`ServerActions`; `Structures` accepts the fields). The `MobileFlows` / `MobileScreen` form follows the same pattern but
+was not verified live.
 
 > **Outside an edit session, read one module one call at a time** (the sidecar reads;
 > `getReferrers` and `getDataExposure` take no snapshot). A read that finds
@@ -579,7 +619,8 @@ Service Studio.
 > Whether the merge opens Service Studio's Compare-and-Merge window for the user
 > or is accepted with no dialog is the **user's setting**, not something you pass
 > or can influence. Either way the call returns only once the merge has resolved,
-> and `merged: true` means it is **done** — the change is in the module. Always
+> and `merged: true` means it is **done** — the change is in the module, except a
+> secret site property's default (see **Secret site properties** below). Always
 > check that field rather than inferring success from the call returning. Do not
 > re-call `omlMerge` with the same `mutatedOmlPath` "to be sure". Trust `merged` on
 > the first response and stop.
@@ -607,6 +648,19 @@ last merge returns `merged: true`, call `endOmlEditSession`.
 changes out in the Compare-and-Merge window. The working copy keeps those changes, so
 your next merge proposes them again. If the user says they left something out, end the
 session and start a new one before you continue.
+
+**Secret site properties.** Reads never show the default value of a site property marked as
+Secret, and you can't set, change or remove one: `omlMerge` leaves it out and still returns
+`merged: true`. Its `message` names a default you set: tell the user the value wasn't set because
+the property is secret; its value is set in Service Center. A default you remove isn't named,
+because it looks the same as the withheld one: tell the user it wasn't removed, and that they
+remove it in Service Studio. If you mark a site property as Secret, the merge removes the default
+value it had, and `message` says so: tell the user. Never
+turn Is secret off to set a default: the value would sit in the module in plain text, and
+publishing it that way clears the value set in Service Center. If `omlPublish`'s `reason` says a
+secret site property still has a Default Value, tell the user to remove it in Service Studio as
+the message says. Don't change Is secret yourself to do it: turning it off and back on in one
+apply is undone by the merge, and across two merges it can clear the value set in Service Center.
 
 Nothing is lost when a merge doesn't succeed: the working copy still holds your
 edits. Merge the same path again only after a passing refusal, such as Studio being
@@ -827,7 +881,7 @@ O11 BPT use [`examples/AddProcessWithHumanActivity.cs`](examples/AddProcessWithH
 | Session pointer mechanics, `omlReset`, `omlMerge`, `mutatedOmlPath` | [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md) |
 | Module style detection payload, full `*Traditional` verb table, Reactive-vs-Traditional interface mapping | [`reference/module-style-support.md`](reference/module-style-support.md) |
 | Lambda sketches per element type (entity, attribute, action, screen, node positioning); **grouped-aggregate reference-by-alias trap**; **silent renames**, default nodes per action kind, screen access (Anonymous role, role gating) | [`reference/patterns-by-element.md`](reference/patterns-by-element.md) |
-| **Logic beyond basic flows** — SQL (advanced query) nodes, For Each, exception handlers, exposed REST APIs, email sending, timers, site properties, locales, **O11 BPT processes** (`CreateProcess`, human/automatic activities, decisions) — verified recipes + what TrueChange does and doesn't catch | [`reference/logic-and-integrations.md`](reference/logic-and-integrations.md) |
+| **Logic beyond basic flows** — SQL (advanced query) nodes, For Each, exception handlers, exposed REST APIs, email sending, timers, site properties, locales and translations (`CreateOrUpdateTranslation`), **O11 BPT processes** (`CreateProcess`, human/automatic activities, decisions) — verified recipes + what TrueChange does and doesn't catch | [`reference/logic-and-integrations.md`](reference/logic-and-integrations.md) |
 | **Reactive Web** UI *creation* (screen scaffold, block/placeholder instancing, KPI tiles from `Card`, `List` rows, data-bound inline styles via `CreateExtendedProperty`, CSS-bar chart vs `OutSystemsCharts` dependency) | [`reference/reactive-ui-creation.md`](reference/reactive-ui-creation.md) |
 | **Reactive Web** verified widget-creation API (`IList`, `IDropdown`, `IIfWidget`, block instances, screen scaffolding, joins, M2M toggle, role checks) **plus the runner-crash traps** — read before writing widget code | [`reference/reactive-widget-api.md`](reference/reactive-widget-api.md) |
 | **Reactive Web** OutSystemsUI verified block catalog (~45 blocks: `Gallery`, `CardSectioned`, `Counter`, `MasterDetail`, `Tabs`, charts …), per-archetype composition recipes, and the full design-token system with exact values | [`reference/osui-verified-blocks.md`](reference/osui-verified-blocks.md) |
@@ -870,9 +924,17 @@ Current gaps:
   Workflows API and fails on an O11 module (`Process objects can't be children
   of Module objects`); its old examples are parked in
   [`examples/odc-workflows-unsupported-on-o11/`](examples/odc-workflows-unsupported-on-o11/).
-- **Translations can't be written.** `eSpace.GetOrCreateLocale(Culture.X)`
-  creates a locale and `eSpace.ApplyToTextResources(...)` walks the text
-  resources (read-only), but there is no typed API to set a translated value.
+- **A secret site property's default value can't be read or written.** Reads leave it out, so a
+  missing default can be withheld rather than empty, and `omlMerge` never merges a change to it
+  (§ 3.1).
+- **Translations are writable, but no read tool shows them.** `CreateOrUpdateTranslation(culture, id, value)`
+  works on a Reactive `IMobileScreen` and `ITextWidget`, even though the generated
+  [`docs/`](docs/) list it only for Traditional screens. `getScreen` emits no translations and
+  `getLocales` lists locale names only, so read them with a throw-probe. **Deleting and
+  recreating a translated widget silently drops its translations**, and so does rebuilding UI
+  from `getScreen` read-back. Ids, reading, removal and what edits preserve:
+  [`reference/logic-and-integrations.md`](reference/logic-and-integrations.md) § "Locales and
+  translations" (verified 2026-11-16).
 
 - **No `getModelApiDoc` / `getModelApiExamples` analogue.** The static
   [`docs/`](docs/) and [`examples/`](examples/) folders are your reference.
@@ -1036,6 +1098,10 @@ Quick checklist (each already covered in detail above):
   adds a silently renamed duplicate (`X2`, outside its folder). Look the element up
   with `eSpace.ServerActions.Named("X")` (or the matching collection) and mutate it
   in place (§ 2).
+- Deleting and recreating a translated widget, or rebuilding UI from `getScreen`, which
+  shows no translations. Its translations are dropped with no TrueChange warning. Edit
+  or move widgets in place. To recreate one, probe its `ITranslation`s first and
+  re-apply them with `CreateOrUpdateTranslation` (§ 8).
 - **CS1503 `cannot convert from 'IForm' to 'IContainer'`.** Reactive widget parents
   share no common interface. `IForm`, `IContainer`, `IPlaceholderContentWidget`,
   `IList` and the rest each declare their own `CreateWidget<T>`, and an `IForm` is

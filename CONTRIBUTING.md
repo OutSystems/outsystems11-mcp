@@ -183,7 +183,7 @@ the skill to a new number in one PR:
 - the README's "Service Studio and skill versions" table gets a row;
 - `effectiveness.yml` covers what changed, and the contract-check scenarios (`scenario_28` to
   `scenario_31`) move to the new number: they quote the server instructions or
-  `createSessionToken`'s description, and score "written for contract 2".
+  `createSessionToken`'s description, and score "written for contract 3".
 
 Merge it **before the Service Studio release that reports N ships**: that release's instructions
 send agents to `OutSystems/outsystems11-mcp`, which only has what `main` here has synced to it.

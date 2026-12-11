@@ -16,7 +16,7 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
 
 ## Contract check, session token and argument envelope
 
-- **Check the MCP contract first.** This skill is **written for MCP contract 2**. The first
+- **Check the MCP contract first.** This skill is **written for MCP contract 3**. The first
   line of the server's instructions says `Service Studio <version>, MCP contract <N>.` If N is
   higher, the second line says where to get the latest skill: tell the user, offer to install
   it, and install it only if they agree. If N is lower or the line is missing (contract 1),
@@ -55,6 +55,12 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
   `applyModelApiCode` on a module; without it the apply fails with `No OML edit session
   is started`. A merge doesn't end the session. Call `endOmlEditSession` once the last
   merge returned `merged: true` (SKILL.md § 2.1).
+- **Secret site properties.** Reads leave out their default value, and `omlMerge` never merges
+  one you set: it still returns `merged: true`, and `message` names the property. Tell the user
+  its value is set in Service Center; never turn Is secret off to set it. If you mark a site
+  property as Secret, the merge removes its default and `message` says so; tell the user. If
+  `omlPublish`'s `reason` says a secret site property still has a Default Value, tell the user to
+  remove it in Service Studio; don't change Is secret yourself (SKILL.md § 3.1).
 - **Outside an edit session, read one module one call at a time** (`getReferrers`
   and `getDataExposure` excepted). Parallel reads can
   fail with `OML not found: …-in.oml`; run the failed read again on its own (SKILL.md § 2).
@@ -74,6 +80,12 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
   and pattern-match its output. Code-returning reads require `includeJson`
   (always pass `"Never"`); `getObjectByCompoundKey`, `getReferrers` and
   `getDataExposure` take none.
+- **Who changed an element:** `get*` and `getSerializedObject*` omit the audit
+  fields. Read them with `runQuery`, e.g.
+  `Root { WebFlows { Nodes { ... on WebScreen { Name LastModifiedBy LastModifiedDate } } } }`
+  (`MobileFlows` / `MobileScreen` for Reactive and Mobile; `Root { ServerActions { Name LastModifiedBy } }`).
+  `searchApps`' `lastChangedBy` is who uploaded the module's last version, not who
+  changed the element.
 - `getReferrers` and `getDataExposure` read the live module, not the edit
   session's working copy, so they miss unmerged applies: run them before
   editing or after `omlMerge`. An empty `getReferrers` covers only this

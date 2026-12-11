@@ -19,7 +19,7 @@ module.
 
 ## 0. Contract check, session token and argument envelope
 
-**Check the MCP contract first.** This skill is **written for MCP contract 2**. The first line
+**Check the MCP contract first.** This skill is **written for MCP contract 3**. The first line
 of the server's instructions says `Service Studio <version>, MCP contract <N>.` If N is higher,
 the second line says where to get the latest skill: tell the user, offer to install it, and install
 it only if they agree. If N is lower or the line is missing (contract 1), follow
@@ -175,6 +175,7 @@ last merge returned `merged: true`, or to discard the changes, call `endOmlEditS
 
 - **`merged: false` ("The merge failed. See the log for details.")**: the reason is only in a Service Studio dialog. Ask the user what it says, `endOmlEditSession` and `startOmlEditSession` again, re-apply without the cause, and merge the new path. Never set `Theme.IconLibrary`: contract 1 builds can reject the whole merge (`servicestudio-mcp-oml/reference/contracts.md`). Editing the theme stylesheet is fine, and the sidecar's `InvalidIconLibrary` error it causes is expected; merge anyway (SKILL.md § 3.1).
 - **Cancelled merge, or `omlMerge` aborted by a client timeout**: ask the user what they chose. Don't merge again or apply a variant on your own, and don't re-call an aborted `omlMerge` (it opens a second merge window). Don't end the session until the user says how to proceed: ending it discards every unmerged edit. A cancelled change stays in the working copy, so undo it in your next apply, or start a new session only if nothing else in the working copy needs keeping (`servicestudio-mcp-oml/reference/mcp-session-pointer.md`, "Cancelled or aborted merges").
+- **Secret site properties**: reads leave out their default value, and `omlMerge` never merges one you set: it still returns `merged: true`, and `message` names the property. Tell the user its value is set in Service Center; never turn Is secret off to set it. If you mark a site property as Secret, the merge removes its default and `message` says so; tell the user. If `omlPublish`'s `reason` says a secret site property still has a Default Value, tell the user to remove it in Service Studio; don't change Is secret yourself (SKILL.md § 3.1).
 - **`omlRefreshReferences`** (`input: { eSpaceName }`, plus the token) refreshes all
   references like Manage Dependencies → Refresh All. **Call it outside an edit
   session**: inside one it ends a session with unmerged edits, or leaves the working

@@ -14,7 +14,7 @@ share https://www.outsystems.com/legal/beta-features-agreement.
 
 Do this for the request below:
 
-0. **Contract.** This skill is **written for MCP contract 2**; the first line of the server's
+0. **Contract.** This skill is **written for MCP contract 3**; the first line of the server's
    instructions names the server's (if you can't see them, `createSessionToken`'s description
    says the same). If it's higher, offer the user the latest skill from the repository the second line names, and install
    it only if they agree. If it's lower or missing, follow
@@ -59,7 +59,11 @@ Do this for the request below:
 4. **Finalise.** Call `omlMerge` with
    `input: { eSpaceName, mutatedOmlPath: "<final path>" }`, then `endOmlEditSession`
    once it returned `merged: true`. Don't call `omlPublish` unless the user asked to
-   publish.
+   publish. If `message` names secret site properties, their default values weren't merged,
+   or were removed because you marked them as Secret: tell the user which, and that their
+   values are set in Service Center. If `omlPublish`'s `reason` says a secret site property
+   still has a Default Value, tell the user to remove it in Service Studio; don't change Is
+   secret yourself (SKILL.md § 3.1).
 
 The change to make:
 
