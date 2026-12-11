@@ -664,10 +664,24 @@ apply is undone by the merge, and across two merges it can clear the value set i
 
 Nothing is lost when a merge doesn't succeed: the working copy still holds your
 edits. Merge the same path again only after a passing refusal, such as Studio being
-busy. If the user cancelled the merge, ask them how to proceed. If you fix the cause
-with another apply, merge the new `mutatedOmlPath`. See
+busy. If you fix the cause with another apply, merge the new `mutatedOmlPath`. See
 [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md) for each
 `message`, and the failed-merge recovery below.
+
+**Cancelled or aborted merges** (full procedure:
+[`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md) § "Cancelled or
+aborted merges"):
+
+- **Cancelled** (`merged: false`, *"The merge was cancelled in the Compare and Merge
+  window."*): the user's decision. Don't merge again or apply a variant on your own; ask
+  what they want. The rejected change stays in the working copy, so your next merge
+  proposes it again.
+- **Aborted by the client** (no result, because the MCP client timed out while the
+  Compare-and-Merge window was open): don't re-call `omlMerge`, which would open a second
+  merge window. Ask the user what they chose.
+- In both cases, **don't end the session until the user says how to proceed**: ending it
+  discards every unmerged edit.
+- Before every `omlMerge`, tell the user a merge may be waiting for them in Service Studio.
 
 > **After an automatic merge, an open flow canvas does not redraw** (verified
 > 2026-10-17). The model is updated — the properties panel and expression editor show
@@ -1060,6 +1074,9 @@ Quick checklist (each already covered in detail above):
 - Retrying `omlMerge` after `merged:false` without asking what Service Studio's
   dialog said, or setting `Theme.IconLibrary`, which can make contract 1
   builds reject the merge (§ 3.1).
+- Re-calling `omlMerge` after the client aborted it (that opens a second merge window),
+  merging again or applying a variant after a cancelled merge without asking, or ending
+  the session before the user says how to proceed (§ 3.1).
 - Using an ambiguous short name. `IStartNode`, `IEndNode`, `IScreenAction`,
   `IScreenAggregate` and `IDataAction` each exist in more than one imported
   namespace. Write them in full:

@@ -220,7 +220,7 @@ server code, 2026-11-20):
 |---|---|
 | `Service Studio is busy — …` | Ask the user to close any open dialog, then merge the same path again. |
 | `Sign in to an environment in Service Studio …` | Ask the user to sign in, then merge the same path again. |
-| `The merge was cancelled in the Compare and Merge window.` | The user turned it down. Ask them how to proceed, and don't merge again on your own. |
+| `The merge was cancelled in the Compare and Merge window.` | The user turned it down. Ask them how to proceed, and don't merge again on your own. See [Cancelled or aborted merges](#cancelled-or-aborted-merges). |
 | `The merge could not auto-resolve every change, so nothing was merged.` | An automatic merge hit conflicts. Tell the user and ask them how to proceed. |
 | `The merge failed. See the log for details.` | Don't retry the same file. Follow the recovery in [`../SKILL.md`](../SKILL.md) § 3.1. |
 
@@ -233,6 +233,50 @@ what the merge put there. `merged: true` doesn't tell you whether the user left 
 in the Compare-and-Merge window. The working copy still has them, so your next merge
 proposes them again. If the user says they left something out, end the session and
 start a new one to work from what they accepted.
+
+### Cancelled or aborted merges
+
+**Cancelled** (`merged: false`, *"The merge was cancelled in the Compare and Merge
+window."*). The user pressed Cancel. That is a decision, not a technical failure: don't
+merge again on your own, and don't apply a variant before asking what they want changed.
+In testing (2026-11-15), two cancelled merges in a row meant the user disagreed with the
+*content*: first a fix that silenced a warning but broke runtime behaviour, then a colour
+the agent had picked on its own. If they cancelled by mistake and ask you to merge again,
+merge the same path.
+
+The rejected change stays in the working copy, so your next merge proposes it again. Once
+the user has said what they want:
+
+- undo the change explicitly in your next `applyModelApiCode`, or
+- only if nothing else in the working copy needs keeping, `endOmlEditSession` and
+  `startOmlEditSession` to work from the live module. Ending the session discards every
+  unmerged edit, not just the rejected one.
+
+**Aborted by the client.** `omlMerge` blocks while the Compare-and-Merge window is open,
+and an MCP client can abort a call that sends nothing for too long. Claude Code aborted
+one after 300 s (*"sent no response or progress for 300s; aborting"*), and the user
+accepted the merge in Service Studio afterwards (observed 2026-11-15). The abort doesn't
+close the window, and you get no result. Then:
+
+1. **Don't re-call `omlMerge`.** It would open a second merge window for the same change.
+2. **Ask the user what happened, and don't end the session until they say how to
+   proceed:**
+   - **The window is still open:** wait until they finish. Don't apply, merge or end the
+     session in the meantime.
+   - **They accepted it:** ask them to check in Service Studio that the change is in the
+     module. Then `endOmlEditSession`, expecting `discardedChanges: false`, and
+     `startOmlEditSession` again if the task goes on.
+   - **They cancelled or closed it:** handle it as a cancelled merge (above).
+3. **If `endOmlEditSession` returns `discardedChanges: true`**, the merge hadn't landed
+   and those edits are gone for good. Tell the user, then re-apply the changes in a new
+   session and merge the new `mutatedOmlPath`.
+
+To avoid the abort, the user can raise the client's timeout. In Claude Code, the 300 s is
+the idle timeout for HTTP MCP servers: set `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (ms, `0`
+disables it), or a per-server `timeout` (ms) on the `servicestudio` entry in `.mcp.json`
+([Claude Code MCP docs](https://code.claude.com/docs/en/mcp), "Time limits on MCP tool
+calls"). Other clients have their own setting. Either way, before every `omlMerge` tell
+the user a merge may be waiting for them in Service Studio.
 
 ## `endOmlEditSession`, `omlReset` and `omlMerge`: which to call
 
