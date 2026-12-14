@@ -273,7 +273,8 @@ close the window, and you get no result. Then:
 
 To avoid the abort, the user can raise the client's timeout. In Claude Code, the 300 s is
 the idle timeout for HTTP MCP servers: set `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (ms, `0`
-disables it), or a per-server `timeout` (ms) on the `servicestudio` entry in `.mcp.json`
+disables it), or a per-server `timeout` (ms) on the `servicestudio` server entry (in
+`~/.claude.json` if you added it with `--scope user`, as the README does)
 ([Claude Code MCP docs](https://code.claude.com/docs/en/mcp), "Time limits on MCP tool
 calls"). Other clients have their own setting. Either way, before every `omlMerge` tell
 the user a merge may be waiting for them in Service Studio.
