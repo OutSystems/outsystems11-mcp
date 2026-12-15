@@ -1,7 +1,7 @@
 # 02 — Recovery from the silent-no-op trap (and other failure modes)
 
 **Transport**: MCP (Service Studio in-process MCP Server).
-**Scenario**: Claude submits a lambda that compiles cleanly and runs, but never actually mutates `eSpace` (e.g. a read-only statement while exploring the API). The host's appended `eSpace.Save(...)` still runs, producing a "saved" OML whose bytes are identical to the input. The response *looks* like a clean save, but a follow-up read shows nothing changed. Claude diagnoses the silent-no-op trap, learns the right way to explore (the throw-probe), retries with statements that actually mutate `eSpace`, succeeds.
+**Scenario**: Claude submits a lambda that compiles cleanly and runs, but never actually mutates `eSpace` (e.g. a read-only statement while exploring the API). The save still runs, producing a "saved" OML that carries no change. The response *looks* like a clean save, but a follow-up read shows nothing changed. Claude diagnoses the silent-no-op trap, learns the right way to explore (the throw-probe), retries with statements that actually mutate `eSpace`, succeeds.
 
 > **Edit session.** This walkthrough shows only the calls its point needs. Call `startOmlEditSession` before the first `applyModelApiCode`, and `endOmlEditSession` after the final merge ([`01-add-entity-via-mcp.md`](01-add-entity-via-mcp.md), [`../SKILL.md`](../SKILL.md) § 2.1).
 
@@ -17,7 +17,7 @@ This walkthrough teaches the **dominant failure mode** on the MCP path. The wire
 
 ### Attempt 1 — lambda that never mutates `eSpace` (silently no-ops)
 
-Claude is exploring before mutating and submits a lambda that only *reads* — collecting the existing entity names into a local — forgetting that a local variable reports nothing back and that the appended `eSpace.Save(...)` will still run:
+Claude is exploring before mutating and submits a lambda that only *reads* — collecting the existing entity names into a local — forgetting that a local variable reports nothing back and that the save will still run:
 
 **Request** (call tool `applyModelApiCode`):
 
@@ -32,16 +32,7 @@ Claude is exploring before mutating and submits a lambda that only *reads* — c
 }
 ```
 
-What the host literally hands to the sidecar — trailing `}` stripped, `Save` injected, lambda re-closed:
-
-```csharp
-eSpace => {
-var names = string.Join(", ", eSpace.Entities.Select(e => e.Name));
-eSpace.Save("C:\\…\\<runId>-out.oml");
-}
-```
-
-The lambda compiles and runs cleanly. Nothing mutates `eSpace`. The host's appended `eSpace.Save(...)` then persists the **unmodified** eSpace to disk.
+The host forwards the lambda to the sidecar unchanged. It compiles and runs cleanly. Nothing mutates `eSpace`, so the save that follows persists the **unmodified** eSpace to disk.
 
 (Had Claude tried to *print* the names with `System.Console.WriteLine`, the call would not even have run: `Console` and anything written `System.…` are rejected by the code sandbox before compile — see "Sandbox rejection" below.)
 
@@ -106,6 +97,7 @@ To *see* something from inside a lambda, don't print (the sandbox forbids `Conso
 ```jsonc
 {
   "exceptionMessage":   "PROBE:<comma-separated entity names>",
+  "exceptionStackTrace": "System.Exception: PROBE:<…>\n   at Submission#0.<>c.<<Initialize>>b__0_0(IESpace eSpace) in :line 1\n   at …",
   "stdoutOutput":       "",
   "stderrOutput":       "",
   "validationMessages": [ /* TrueChange messages for the in-memory model — still returned */ ],
@@ -188,7 +180,7 @@ You called a method that doesn't exist. The Model API uses `CreateServerEntity` 
 compilationErrors: (1,16): error CS0103: The name 'm' does not exist in the current context
 ```
 
-You used a parameter name other than `eSpace`. The lambda parameter must literally be `eSpace` (the host strips and re-closes around your `eSpace => { ... }`); rename references in your lambda to `eSpace`.
+You referenced a name that isn't in scope — here `m`, while the lambda parameter is `eSpace`. Rename the references to `eSpace`, and keep the parameter itself named `eSpace`: earlier releases appended `eSpace.Save(...)` inside your lambda, so a parameter with any other name failed the same way, with `The name 'eSpace' does not exist`.
 
 ### `CS0103` (alt) — unknown type name
 
@@ -223,6 +215,7 @@ Your lambda body contained a bare expression (`42;`, a property access without a
 ```jsonc
 {
   "exceptionMessage":   "Object reference not set to an instance of an object. — Unable to find object with Name equal to MyProcess in collection",
+  "exceptionStackTrace": "…\n   at Submission#0.<>c.<<Initialize>>b__0_0(IESpace eSpace) in :line <n>\n   at …",
   "stdoutOutput":       "",
   "stderrOutput":       "",
   "validationMessages": [],
@@ -234,7 +227,7 @@ Note this one is a genuine **runtime** throw (compiled cleanly, ran, then threw)
 
 The host folds the sidecar's JSON-RPC error envelope into `exceptionMessage`: it carries the top-level message (typically the .NET exception's `.Message`) and, where the sidecar emitted richer detail (`error.data.innerMessage`), that diagnostic too. Read it fully — sometimes the generic part ("Object reference not set...") sits next to the specific cause ("Unable to find object with Name equal to ...").
 
-When an exception is thrown, the host's appended `eSpace.Save(...)` never runs, so **no out file is written** and the session pointer stays at the previous good state.
+When an exception is thrown, nothing is saved, so **no out file is left behind** and the session pointer stays at the previous good state.
 
 ### Saved-but-invalid (validation errors)
 
@@ -270,7 +263,7 @@ A two-attempt recovery loop driven by reading the work back:
 1. Lambda that never mutates `eSpace` → response looks clean (empty `exceptionMessage`, empty `validationMessages`, out file written), but the verifying `getDataModel` doesn't show the change. Silent no-op caught by reading back, not by inspecting the response. Exploration belongs in a throw-probe, which returns its text in `exceptionMessage` and saves nothing.
 2. Retry with statements that actually mutate `eSpace` → real mutation, verifying read confirms.
 
-The MCP host **did** advance its session pointer on Attempt 1 (the out file was written with an empty `exceptionMessage`), so Attempt 2 reads from the silent-no-op OML — which happens to be byte-identical to the live module's initial state, so no harm. (If the silent no-op had layered atop earlier real changes, the pointer would still advance, and the silent-no-op OML would carry those earlier changes intact. The trap is "no new change", not "lost old changes".)
+The MCP host **did** advance its session pointer on Attempt 1 (the out file was written with an empty `exceptionMessage`), so Attempt 2 reads from the silent-no-op OML — which carries no change from the live module's initial state, so no harm. (If the silent no-op had layered atop earlier real changes, the pointer would still advance, and the silent-no-op OML would carry those earlier changes intact. The trap is "no new change", not "lost old changes".)
 
 ## Things to remember
 
@@ -281,4 +274,4 @@ The MCP host **did** advance its session pointer on Attempt 1 (the out file was 
 - **Populated `exceptionMessage` (or an MCP tool error)** ⇒ the lambda ran and threw; no out file was written, so the input OML and the chain's last-good state are preserved automatically. Retry freely.
 - **An MCP tool error carrying `compilationErrors:` lines, or a sandbox / import rejection** ⇒ the lambda never ran and there is no result; no out file was written. Retry freely.
 - **`validationMessages` with a `type: "Error"` entry** ⇒ saved-but-invalid: the pointer advanced but the model has errors. Fix them.
-- **No `revertChanges` verb exists** — the host does not advance the pointer when no out file is written, so the input OML (and the chain's last-good state) is preserved for the error cases. For the silent no-op, the pointer DID advance but the saved bytes equal the input. To deliberately drop a successfully-built chain, call `omlReset` (see [`04-oml-reset.md`](04-oml-reset.md)). To surface a chain back into the IDE, call `omlMerge` with the `mutatedOmlPath` from the apply response so the user can review and accept it.
+- **No `revertChanges` verb exists** — the host does not advance the pointer when no out file is written, so the input OML (and the chain's last-good state) is preserved for the error cases. For the silent no-op, the pointer DID advance but the saved model carries no change. To deliberately drop a successfully-built chain, call `omlReset` (see [`04-oml-reset.md`](04-oml-reset.md)). To surface a chain back into the IDE, call `omlMerge` with the `mutatedOmlPath` from the apply response so the user can review and accept it.

@@ -1,7 +1,7 @@
 # 01 — Add a `Customer` entity via MCP
 
 **Transport**: MCP (Service Studio in-process MCP Server at `http://127.0.0.1:41820/mcp`).
-**Scenario**: Add a `Customer` entity to the module open in Service Studio with a single `Name` text attribute (200 chars), invoked through the MCP tools. This is the **canonical path** for a Claude Code agent talking to a live Service Studio session — one MCP tool call per logical step, with the host taking care of snapshotting the open module, allocating the output path, spawning the bundled sidecar per call, and chaining successive calls through its session pointer. You supply a **full `eSpace => { ... }` lambda** in `code`; the host appends `eSpace.Save(...)` for you.
+**Scenario**: Add a `Customer` entity to the module open in Service Studio with a single `Name` text attribute (200 chars), invoked through the MCP tools. This is the **canonical path** for a Claude Code agent talking to a live Service Studio session — one MCP tool call per logical step, with the host taking care of snapshotting the open module, allocating the output path, spawning the bundled sidecar per call, and chaining successive calls through its session pointer. You supply a **full `eSpace => { ... }` lambda** in `code`, with no `eSpace.Save(...)`: Service Studio saves the result for you.
 
 The session-pointer mechanics referenced below are documented in [`../reference/mcp-session-pointer.md`](../reference/mcp-session-pointer.md). The full MCP tool catalogue lives at [`../reference/verb-reference.md`](../reference/verb-reference.md). The lambda-shape contract is in [`../reference/lambda-contract.md`](../reference/lambda-contract.md).
 
@@ -12,9 +12,9 @@ The session-pointer mechanics referenced below are documented in [`../reference/
 ```
 agent → MCP server   call tool (e.g. applyModelApiCode) with { input: { …tool args… }, sessionToken }
 MCP   ↻ host         snapshot open module → %TEMP%\ServiceStudio.MCPServer\<runId>-in.oml
-                     take the agent's full lambda, strip the trailing }, append
-                     eSpace.Save("<runId>-out.oml"); and re-close the lambda
-                     run the bundled sidecar (stdio JSON-RPC), inject the in/out paths
+                     run the bundled sidecar (stdio JSON-RPC) with the agent's lambda
+                     unchanged, the in path, and <runId>-out.oml as the save path
+                     (the sidecar runs the lambda, auto-arranges changed flows, saves)
 MCP   → agent        result object as structured content (no JSON-RPC ok / result envelope)
 ```
 
@@ -88,7 +88,7 @@ The host checked out a working copy of the module. Until the session ends, every
 
 ### Call 3 — `applyModelApiCode`
 
-Submit a **full `eSpace => { ... }` lambda**. Do **not** include an `eSpace.Save(...)` line — the host appends that for you. The `code` must end in `}` with no trailing whitespace, newline, or semicolon (the host removes the last character expecting it to be the closing brace, then re-closes the lambda after injecting `Save`).
+Submit a **full `eSpace => { ... }` lambda**. Do **not** include an `eSpace.Save(...)` line — Service Studio saves the result for you. The `code` must end in `}` with no trailing whitespace, newline, or semicolon (the first release removed the last character expecting it to be the closing brace, then re-closed the lambda after injecting `Save`).
 
 **Request** (call tool `applyModelApiCode`):
 
@@ -103,7 +103,7 @@ Submit a **full `eSpace => { ... }` lambda**. Do **not** include an `eSpace.Save
 }
 ```
 
-What the host literally hands to the sidecar — your lambda with its trailing `}` replaced by the injected `Save` and a re-closing brace:
+The same lambda, formatted for reading. The host forwards it to the sidecar unchanged, and the sidecar saves the result to a host-allocated path:
 
 ```csharp
 eSpace => {
@@ -113,7 +113,6 @@ var nameKey = key.CreateNewKeyBasedOnThis(new object[] { "Name" });
 var name = customer.CreateAttribute("Name", nameKey);
 name.DataType = eSpace.TextType;
 name.Length = 200;
-eSpace.Save("C:\\Users\\…\\<runId>-out.oml");
 }
 ```
 
@@ -192,17 +191,17 @@ One token request and six MCP tool calls against the in-process MCP Server:
 0. `createSessionToken` — once per agent session; the user approves it in Service Studio, and the token rides on every later call as `sessionToken`.
 1. `getDataModel` (with `includeJson: "Never"`) — learn the dialect and entity-creation patterns. The host snapshotted the open module on this first call.
 2. `startOmlEditSession` — check out a working copy, which `applyModelApiCode` requires.
-3. `applyModelApiCode` — submit a **full `eSpace => { ... }` lambda**. The host stripped the trailing `}`, appended `eSpace.Save(...)`, re-closed the lambda, ran it against the working copy via the sidecar, saved to a host-allocated path, and made that the new working copy.
+3. `applyModelApiCode` — submit a **full `eSpace => { ... }` lambda**. The host ran it against the working copy via the sidecar, which saved the result to a host-allocated path, and made that the new working copy.
 4. `getDataModel` — verify. The host transparently read the working copy set by Call 3 — no agent-supplied path.
 5. `omlMerge` — the agent passes the `mutatedOmlPath` from Call 3 to merge the change into the open module, either through Service Studio's Compare-and-Merge window or with no dialog, per the user's setting.
 6. `endOmlEditSession` — end the session once the last merge succeeded.
 
-There is **no per-call process spawn** the agent has to engineer, no input-stream formatting, no exit-code parsing. The MCP transport delivers the result object directly as structured content; the host handles snapshotting, lambda finalisation, path injection, sidecar spawning, and pointer advancement.
+There is **no per-call process spawn** the agent has to engineer, no input-stream formatting, no exit-code parsing. The MCP transport delivers the result object directly as structured content; the host handles snapshotting, the save path, sidecar spawning, and pointer advancement.
 
 ## Things to remember
 
-- **Envelope: `{ "input": { … }, "sessionToken": "<token>" }`** on every tool except `listOpenModules` (which takes only `sessionToken`). `applyModelApiCode`'s `input` takes `eSpaceName`, `code` (a full lambda) and `imports` — all three required (`[]` when you need none). Code-returning read tools take `eSpaceName` + `includeJson` (always `"Never"`); single-element variants additionally take `objectName`. **Never** pass `omlPath` / `outPath` — the host manages them.
-- **`code` is a full lambda.** Pass `eSpace => { ...statements... }`; do **not** include `eSpace.Save(...)`. The parameter must literally be `eSpace`, and the string must end with `}` (no trailing whitespace/newline/semicolon) — the host removes the last character (see [`../reference/lambda-contract.md`](../reference/lambda-contract.md)).
+- **Envelope: `{ "input": { … }, "sessionToken": "<token>" }`** on every tool except `listOpenModules` (which takes only `sessionToken`). `applyModelApiCode`'s `input` takes `eSpaceName`, `code` (a full lambda) and `imports` — all three required (`[]` when you need none). Code-returning read tools take `eSpaceName` + `includeJson` (always `"Never"`); single-element variants additionally take `objectName`. **Never** pass `omlPath`, `outPath` or `saveOmlPath` — the host manages them.
+- **`code` is a full lambda.** Pass `eSpace => { ...statements... }`; do **not** include `eSpace.Save(...)`. The parameter must literally be `eSpace`, and the string must end with `}` (no trailing whitespace/newline/semicolon) — earlier releases needed both (see [`../reference/lambda-contract.md`](../reference/lambda-contract.md)).
 - **Success signal.** A clean (empty) `exceptionMessage` plus a non-empty `mutatedOmlPath` ⇒ the chain advanced and the next call picks up automatically. A populated `exceptionMessage` (or an MCP tool error) ⇒ the pointer is unchanged and `mutatedOmlPath` is `""`, so the next call resumes from the last-good state (or the live module if there was no prior success).
 - **Default imports are generous.** The host adds 3 (`OutSystems.Model.UI`, `OutSystems.Model.UI.Web`, `OutSystems.Model.UI.Mobile`); the sidecar pre-imports 7 (`System`, `System.Linq`, `OutSystems.Model`, `.Enumerations`, `.Expressions`, `.Factory`, `.Types`). All 10 are in scope without listing them in `imports`. `imports` itself may only name `OutSystems.Model` or its sub-namespaces — the host rejects anything else.
 - **`getDataModel`'s output uses verbose param names** like `(OutSystems.Model.IReference _System_) =>` and a body that references `testBasicTypesWithou` (the truncated module name). **Don't copy those names into your `applyModelApiCode` lambda** — use the literal identifier `eSpace`. Pattern-match on the *shape* of the calls (`CreateServerEntity`, `CreateAttribute`, `DataType = eSpace.TextType`), not on the receiver name.

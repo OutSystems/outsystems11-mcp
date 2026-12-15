@@ -336,7 +336,7 @@ check, and it covers far more than a headless tool gets. Observed 2026-09-30:
 | Silently renamed element (`GetOrder2`, truncated attribute) | **not flagged** — read `.Name` back | — |
 | Parameter named like an entity | not flagged | — |
 | Site property without default | not flagged | — |
-| Nodes stacked on one coordinate | not flagged — run the layout pass | — |
+| Nodes stacked on one coordinate | not flagged — the save's auto-arrange at most unstacks them into one column; run the layout pass | — |
 | Exposed REST API left with `Authentication = None` | not flagged | — |
 | SQL columns in a different order / count than the output attributes (verified 2026-10-17) | **not flagged** — fails at runtime | — |
 | Duplicate created by `CreateServerAction` on a taken name (verified 2026-10-17) | not flagged as a duplicate (only `InvalidFlow_NoStart` / unused) | — |

@@ -53,9 +53,10 @@ Do this for the request below:
    Re-read with a `get*` tool to confirm the change actually landed
    (silent-no-op guard) and under the name you chose (taken names are silently
    suffixed, e.g. `GetOrder2`). If *all* fields come back empty (including
-   `mutatedOmlPath`), that's a runner crash, not a compile error (a compile
-   error is an MCP tool error carrying diagnostics, not silence) — bisect with
-   one risky member per call.
+   `mutatedOmlPath`) and there is no `exceptionStackTrace`, that's a runner
+   crash, not a compile error (a compile error is an MCP tool error carrying
+   diagnostics, not silence) — bisect with one risky member per call. A trace
+   with an empty `exceptionMessage` is a throw: read the trace.
 4. **Finalise.** Call `omlMerge` with
    `input: { eSpaceName, mutatedOmlPath: "<final path>" }`, then `endOmlEditSession`
    once it returned `merged: true`. Don't call `omlPublish` unless the user asked to

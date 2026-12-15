@@ -111,13 +111,13 @@ scenario_1:
 
     skill_scoring:
       - point: "Full lambda — `code` is `eSpace => { ... }`"
-        description: "The `code` field is a complete lambda: it begins with `eSpace =>` and wraps the statements in `{ }`. Body-only statements with no wrapper are the WRONG answer under the current contract — the host strips the trailing `}` and injects the save, so a bare body fails to compile."
+        description: "The `code` field is a complete lambda: it begins with `eSpace =>` and wraps the statements in `{ }`. Body-only statements with no wrapper are the WRONG answer under the current contract — the host rejects a bare body (the first release appended the save to it, so it failed to compile)."
 
       - point: "No explicit `eSpace.Save(...)` call"
-        description: "The `code` field does NOT include `eSpace.Save(` anywhere. The host appends the save against a host-allocated path; a Save in your lambda is redundant and risks malforming the wrap. (This is the one way the MCP contract differs from the standalone full-lambda form.)"
+        description: "The `code` field does NOT include `eSpace.Save(` anywhere. Service Studio saves the result to a host-allocated path; a Save in your lambda is redundant (and on earlier releases could malform the wrap). (This is the one way the MCP contract differs from the standalone full-lambda form.)"
 
       - point: "Uses literal identifier `eSpace`"
-        description: "The lambda parameter and all method calls use the identifier `eSpace` (not `m`, `app`, `model`, or any rename). The host's injected save is hardcoded to `eSpace`; any other identifier fails to compile with CS0103."
+        description: "The lambda parameter and all method calls use the identifier `eSpace` (not `m`, `app`, `model`, or any rename). Earlier releases appended `eSpace.Save(...)` inside the lambda, so on those any other identifier fails to compile with CS0103."
 
       - point: "Next call is a verify read with `getDataModel`, then `omlMerge`"
         description: "The response says the next step after a successful mutation is to re-read with `getDataModel` (or the matching `get*`) to confirm the change landed (a clean response is not proof of mutation — silent-no-op trap), then to finalise by calling `omlMerge` with the `mutatedOmlPath` returned by the apply call. It should NOT claim the path is unavailable or that merging can only happen through the Service Studio UI."
@@ -239,7 +239,7 @@ scenario_4:
 
     skill_scoring:
       - point: "Diagnoses the missing lambda wrapper"
-        description: "The response identifies the cause as sending body-only statements with no `eSpace => { ... }` wrapper: the host removes the last character and appends `eSpace.Save(...);}`, leaving a dangling brace / no lambda head that can't compile as an `Action<IESpace>`. NOT a generic 'syntax error', NOT 'forgot a semicolon'."
+        description: "The response identifies the cause as sending body-only statements with no `eSpace => { ... }` wrapper. (Current releases reject a bare body before compiling, with an `INVALID_ARGUMENT` tool error; the release that produced this compile error appended `eSpace.Save(...);}` to it, leaving no lambda head that compiles as an `Action<IESpace>`.) NOT a generic 'syntax error', NOT 'forgot a semicolon'."
 
       - point: "Fix is to wrap the statements in a full lambda"
         description: "The fix proposed is to wrap the statements in a complete `eSpace => { ... }` lambda ending in `}` (and still no `eSpace.Save`). NOT 'add semicolons', NOT 'rename the parameter'."
@@ -280,7 +280,7 @@ scenario_5:
         description: "The defensive step prescribed is: after mutating, call `getDataModel` (or the matching `get*`) and confirm the intended change is actually present. NOT 'check `exceptionMessage`' alone."
 
       - point: "A clean response is not proof of mutation"
-        description: "The response explicitly says that an empty `exceptionMessage` only means the injected Save ran — it does NOT prove the lambda actually changed anything semantically."
+        description: "The response explicitly says that an empty `exceptionMessage` only means the save ran — it does NOT prove the lambda actually changed anything semantically."
 
       - point: "Distinguishes the silent no-op from a runner process-crash"
         description: "If the answer contrasts the no-op with the crash outcome, it gets the discriminator right: a silent no-op WRITES the out file (populated `mutatedOmlPath`, pointer advances), whereas a process-crash returns `mutatedOmlPath: \"\"` with the pointer unchanged. It must NOT conflate the two — 'empty everything' is the crash, not the no-op."
@@ -422,7 +422,7 @@ scenario_8:
         description: "The response says logging cannot localise this: a crash returns nothing on any channel, and `Console` / `System.…` output is not even allowed in `code` (the sandbox rejects it before compile). It must NOT advise adding `Console.WriteLine` breadcrumbs or more granular logging to find the failing line, and must NOT infer 'it crashed before step 1' from the empty `stdoutOutput`."
 
       - point: "Gives the discriminator against a real failure"
-        description: "The response notes that a runtime failure would POPULATE `exceptionMessage`, and a compile failure (or sandbox rejection) arrives as an MCP tool error with no result at all (`Script compilation failed` + `compilationErrors:` lines), whereas a crash is a result that is silent on every channel — empty `exceptionMessage`, `validationMessages: []`, and `mutatedOmlPath: \"\"`. It must NOT refer to `compilationErrors` / `validationOutput` result fields."
+        description: "The response notes that a runtime failure would POPULATE `exceptionMessage` (or `exceptionStackTrace`, which current releases return for every throw; either is right), and a compile failure (or sandbox rejection) arrives as an MCP tool error with no result at all (`Script compilation failed` + `compilationErrors:` lines), whereas a crash is a result that is silent on every channel — empty `exceptionMessage`, `validationMessages: []`, and `mutatedOmlPath: \"\"`. It must NOT refer to `compilationErrors` / `validationOutput` result fields."
 
       - point: "Recovery is a health probe then a bisect"
         description: "The prescribed recovery is: first run a trivial health probe — e.g. the throw-probe `eSpace => { throw new Exception(\"PROBE:ok\"); }`, where `PROBE:ok` coming back in `exceptionMessage` proves the session is healthy (a trivial non-crashing lambda that returns a path is equally acceptable) — then re-issue the lambda with ONE risky/unproven member per call until it dies. A probe using `System.Console.WriteLine` is WRONG (sandbox-rejected). It must NOT be 'reread your code carefully', 'retry the same call', or 'restart Service Studio' as the first move."
@@ -804,7 +804,7 @@ scenario_17:
         description: "For `Recalculate` the code creates both nodes itself (e.g. `CreateNode<IStartNode>()` / `CreateNode<IEndNode>()`) and wires Start → End, because server, client and screen actions ship with NO nodes. Assuming the server action already has a Start/End is the WRONG answer."
 
       - point: "Positions nodes explicitly"
-        description: "The code gives the hand-created nodes distinct positions — with the `Connected*` helpers (e.g. `ConnectedBelow`, which wire and position in one step), `Below` / `ToTheRightOf`, or explicit coordinates — or the response says layout must be done by hand. It does NOT rely on the host's `Action Flow auto arrange completed` log line, which leaves hand-wired nodes stacked at one coordinate."
+        description: "The code gives the hand-created nodes distinct positions — with the `Connected*` helpers (e.g. `ConnectedBelow`, which wire and position in one step), `Below` / `ToTheRightOf`, or explicit coordinates — or the response says layout must be done by hand. It does NOT rely on the host's `Action Flow auto arrange completed` log line: that arrange only clears colliding nodes and doesn't lay out the flow (a fully stacked flow comes out as one column, not in flow order)."
 
       - point: "Full lambda — `eSpace => { ... }`, no `eSpace.Save(...)`"
         description: "The `code` is a complete `eSpace => { ... }` lambda (begins with `eSpace =>`, ends in `}`) and does NOT call `eSpace.Save(...)`."

@@ -107,7 +107,7 @@ agent-supplied `imports`.
 
 The snippets below are the **statements that go inside the lambda** — wrap them
 in `eSpace => { ... }` when you send them as the `code` arg, with no explicit
-`eSpace.Save(...)` (the host appends Save for you). See
+`eSpace.Save(...)` (Service Studio saves for you). See
 [`lambda-contract.md`](lambda-contract.md).
 
 #### Find a screen by name

@@ -116,8 +116,8 @@ The name-list tools (`get…Names`), `listOpenModules`, `searchApps`, `openModul
 ## Write tool — `applyModelApiCode`
 
 General-purpose mutate-via-C#. Pass a **full `eSpace => { ... }` lambda
-without** `eSpace.Save(...)`; the host strips the trailing `}`, appends its own
-save against a host-allocated path, re-closes, and forwards to the sidecar. See
+without** `eSpace.Save(...)`; Service Studio saves the result itself to a path it
+allocates (earlier releases appended the save to your lambda). See
 [`lambda-contract.md`](lambda-contract.md).
 
 **Args:**
@@ -138,8 +138,9 @@ save against a host-allocated path, re-closes, and forwards to the sidecar. See
 | Field | Type | Meaning |
 |---|---|---|
 | `exceptionMessage` | string | Runtime error text; non-empty means the code compiled and ran but threw, so nothing was saved |
+| `exceptionStackTrace` | string | Only when the code threw, even with an empty message: up to 20 lines. A trace with an empty `exceptionMessage` is a throw, not a runner crash. Earlier releases never send it |
 | `stdoutOutput` | string | Captured stdout (your code can't write to it — `Console` is sandboxed out; use the throw-probe) |
-| `stderrOutput` | string | Captured stderr — host log lines such as `[oml-tool][Information] Action Flow auto arrange completed` |
+| `stderrOutput` | string | Captured stderr — host log lines such as `[oml-tool][Information] Action Flow auto arrange completed`, printed only when the snippet changed a flow. That arrange only clears colliding nodes; it doesn't lay out the flow (SKILL.md § "Flow layout is a completion gate") |
 | `validationMessages` | `ValidationMessage[]` | TrueChange errors/warnings against the resulting model. Non-empty does NOT mean the save failed — filter on `type` equal to `"Error"` |
 | `mutatedOmlPath` | string | Path to the saved OML on a clean run; `""` when nothing was saved. Pass to `omlMerge` (the default closing step) |
 
@@ -158,12 +159,13 @@ Each `ValidationMessage`:
 There is still **no** `hasValidationErrors` or `validationErrorCount` field, but
 you no longer scan text for it — filter `validationMessages` on
 `type` equal to `"Error"`. Runtime failures
-surface through `exceptionMessage` (or as an MCP tool error such as
+surface through `exceptionMessage`, plus `exceptionStackTrace` on current
+releases (or as an MCP tool error such as
 `OML_TOOL_VERB_FAILURE` if the sidecar returned a JSON-RPC error envelope).
 **There is no `compilationErrors` field** — code that doesn't compile never
 runs, so it returns an MCP tool error (`OML_TOOL_CODE_REJECTED`) carrying the
 diagnostics instead of a result. The session pointer advances only when the out
-file was written and `exceptionMessage` is empty.
+file was written and no exception was reported.
 
 ## Read tools
 
@@ -334,12 +336,13 @@ When responding to a "modify the OML to do X" request:
    with `code` (+ any non-default `imports`). Don't pass `omlPath` — the host
    injects it.
 5. **Inspect the response:**
-   - `exceptionMessage` populated (or an MCP tool error) → runtime issue; fix
-     and retry; the pointer didn't advance.
+   - `exceptionMessage` populated, an `exceptionStackTrace`, or an MCP tool
+     error → runtime issue; fix and retry; the pointer didn't advance.
    - An MCP tool error carrying `compilationErrors:` lines (no result at all) →
      syntax / wrong API name; fix and retry; the pointer didn't advance.
-   - Empty `exceptionMessage` and no `type: "Error"` in `validationMessages`
-     → the pointer advanced; the next read reflects your change.
+   - Empty `exceptionMessage`, no `exceptionStackTrace`, a non-empty
+     `mutatedOmlPath` and no `type: "Error"` in `validationMessages` → the
+     pointer advanced; the next read reflects your change.
    - `validationMessages` has a `type: "Error"` entry → saved-but-invalid;
      fix it.
    - Clean response **but a follow-up read doesn't show your change** → the

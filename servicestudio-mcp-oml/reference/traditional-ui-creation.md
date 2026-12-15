@@ -26,8 +26,8 @@ For a full worked screen, see
 > `screen.CreateScreenAggregate(...)`, `ServiceStudio.Plugin.NRWidgets.*`).
 
 > **All snippets below are the statements that go inside the lambda.** Wrap them in
-> `eSpace => { ... }` when you send them as the `code` arg, with no `eSpace.Save(...)` (the host
-> appends Save for you). See [`lambda-contract.md`](lambda-contract.md).
+> `eSpace => { ... }` when you send them as the `code` arg, with no `eSpace.Save(...)` (Service
+> Studio saves for you). See [`lambda-contract.md`](lambda-contract.md).
 
 > **Security (SKILL.md § 9):** `applyModelApiCode` runs with the host's
 > privileges. Use these recipes only against modules you own.

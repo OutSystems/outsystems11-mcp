@@ -3,11 +3,11 @@
 **Status**: Live-verified building a full Reactive app from scratch + probing StyleGuidePreview. These are the exact API entry points and the runner-crash traps that cost debug cycles to isolate.
 **Companion**: [`osui-verified-blocks.md`](osui-verified-blocks.md) (which OutSystemsUI blocks to compose + design tokens), [`patterns-by-element.md`](patterns-by-element.md) (entity/action/node basics).
 
-## Runner-crash traps (symptom: response with empty `stdoutOutput` AND empty `mutatedOmlPath`, no exception — an uncatchable sidecar crash; the mutation rolls back)
+## Runner-crash traps (symptom: response with empty `stdoutOutput`, `exceptionMessage` AND `mutatedOmlPath`, and no `exceptionStackTrace` — an uncatchable sidecar crash; the mutation rolls back)
 Each of these hard-crashes the runner. They are NOT catchable with try/catch. **The one-risky-member-per-call bisect rule applies to read-only PROBES too, not just mutations** — a probe that bundles five unproven members and crashes teaches you nothing (stdout is discarded on a crash) and costs several calls to unpick. Probe with proven-safe members plus at most one unproven member.
 
 > **Nothing you did before a crash reaches you** — the process dies, `stdoutOutput` and
-> `exceptionMessage` both come back empty (and `Console` is rejected by the sandbox anyway;
+> `exceptionMessage` both come back empty, with no `exceptionStackTrace` (and `Console` is rejected by the sandbox anyway;
 > see [`lambda-contract.md`](lambda-contract.md) § "Sandbox" for the throw-probe). You cannot trace a crash; you can only **bisect by
 > shrinking the lambda** until it saves, then re-add one construct at a time. Because a
 > crashed mutation rolls back cleanly and the session pointer does not advance, building
@@ -64,7 +64,7 @@ Then **assert the resolved shapes inside the build lambda itself** (print resolv
 Model-API-created diagrams look tangled unless you position nodes deliberately. Do it during the build, not as a rescue pass.
 - **Screens in a flow** overlap at a small coordinate scale — the canvas uses **thousands** of units per node. Lay screens out in a grid with generous spacing (≈`dx 2600`, `dy 1500`, base ≈`800`): `scr.HorizontalPosition = 800 + col*2600; scr.VerticalPosition = 700 + row*1500;`.
 - **`If`/decision branches in an action**: keep the `TrueTarget` chain `Below` the If (main column) and put the `FalseTarget` branch one column right (`ToTheRightOf(ifNode)`). The merge point goes below the *deepest* branch, back in the main column. This matches the layout pass in [`../examples/LayoutActionFlow.cs`](../examples/LayoutActionFlow.cs) — run it after wiring, since it also handles Switch and For Each.
-- **A node created with no positioning defaults to the origin (0,0)** and overlaps the Start/guard nodes. When a node isn't wired via a `Connected*` helper (e.g. an `If`'s `TrueTarget` you set manually), give it an explicit position (`node.HorizontalPosition/VerticalPosition`, relative to the reference node) so the chain that follows via `ConnectedBelow` doesn't start on top of the guard.
+- **A node created with no positioning lands at a fixed default, not next to the node it follows** (measured 2026-11-24: `3196,800` for a new Assign in both a client and a server action), so it can land on top of the Start/guard nodes or other unpositioned nodes. When a node isn't wired via a `Connected*` helper (e.g. an `If`'s `TrueTarget` you set manually), give it an explicit position (`node.HorizontalPosition/VerticalPosition`, relative to the reference node) so the chain that follows via `ConnectedBelow` doesn't start on top of the guard.
 
 ## Client vs server, joins, many-to-many
 - **Role-check functions (`CheckAdminRole()` etc.) are SERVER-SIDE ONLY** — valid in server-action expressions, but a client/widget expression (menu visibility, screen widgets) errors "Unknown function". To gate UI client-side: a server action returns `IsAdmin` into a local var in OnInitialize; bind widget `SetVisible` to it.

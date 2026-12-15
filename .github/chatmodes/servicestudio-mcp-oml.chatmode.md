@@ -60,19 +60,20 @@ contract 1.
 ## 1. The full-lambda contract — read this first
 
 The `code` argument to `applyModelApiCode` is a **full `Action<IESpace>`
-lambda** — `eSpace => { … }` — **without** any `eSpace.Save(...)` call. The
-host strips your trailing `}`, appends its own `eSpace.Save("<host-path>")`, and
-re-closes the lambda. Four rules follow:
+lambda** — `eSpace => { … }` — **without** any `eSpace.Save(...)` call. Service
+Studio saves the result itself (earlier releases appended the save to your
+lambda). Four rules, each needed by at least one release:
 
-1. **Pass a complete `eSpace => { ... }` lambda.** A body-only snippet leaves a
-   dangling `}` and fails to compile.
-2. **The parameter must be literally `eSpace`** — the injected save is hardcoded
-   to that name. `m`/`app`/`model` → `CS0103`.
+1. **Pass a complete `eSpace => { ... }` lambda.** A body-only snippet is
+   rejected.
+2. **The parameter must be literally `eSpace`** — earlier releases appended
+   `eSpace.Save(...)` inside your lambda, so `m`/`app`/`model` → `CS0103`.
 3. **`code` must end with `}` and nothing after** — no trailing newline, space,
-   or `;`. The host removes the last character assuming it's the closing brace.
+   or `;`. The first release removed the last character assuming it was the
+   closing brace.
 4. **Never call `eSpace.Save(...)` yourself.** The host owns the output path.
 
-Full wrap mechanics + the silent-no-op trap:
+What the host does with `code`, plus the silent-no-op trap:
 `servicestudio-mcp-oml/reference/lambda-contract.md`.
 
 **Sandbox.** `code` may only reference the Model API: `Console`, anything
@@ -123,21 +124,22 @@ before the first `applyModelApiCode` on a module; without it the apply fails wit
 Call `applyModelApiCode` with
 `{ "input": { eSpaceName, code, imports }, "sessionToken": "<token>" }` (all
 three `input` fields required). Response fields:
-`exceptionMessage`, `stdoutOutput`, `stderrOutput`, `validationMessages`,
+`exceptionMessage`, `exceptionStackTrace` (only when the code threw; earlier
+releases never send it), `stdoutOutput`, `stderrOutput`, `validationMessages`,
 `mutatedOmlPath`. Interpret them:
 
 | Outcome | Channel | `exceptionMessage` | `validationMessages` | `mutatedOmlPath` |
 |---|---|---|---|---|
 | Clean run | result | empty | `[]` / warnings only | path (success signal) |
-| Runtime exception failure | result | populated | — | `""` |
+| Runtime exception failure | result | populated, plus `exceptionStackTrace`; a throw with an empty message leaves only the trace | — | `""` |
 | Compile error / sandbox rejection | **MCP tool error — no result** (`Script compilation failed` + `compilationErrors:`) | — | — | — |
 | Throw-probe (`PROBE:…`) | result | your probe text | in-memory model's messages | `""` (nothing saved) |
 | **Silent no-op** (never touched `eSpace`) | result | empty | `[]` | path — but unchanged OML |
 | **Saved but invalid** (TrueChange error) | result | empty | has a `type: "Error"` entry | path — but invalid |
-| **Runner process-crash** (unsupported API member kills the sidecar) | result | **empty** | `[]` | `""` |
+| **Runner process-crash** (unsupported API member kills the sidecar) | result | **empty**, and no `exceptionStackTrace` | `[]` | `""` |
 
 Three deceptive outcomes to defend against every time:
-- **Silent no-op:** a clean response only proves the injected `Save` ran. Verify
+- **Silent no-op:** a clean response only proves the save ran. Verify
   with a follow-up `get*` — if your change isn't there, the body never touched
   `eSpace`. Read back `.Name` too: taken or reserved names are silently renamed
   (`DoThing` → `DoThing2`; `GetOrder` → `GetOrder2` once entity `Order` exists).
@@ -146,8 +148,9 @@ Three deceptive outcomes to defend against every time:
   — compare case-insensitively. It's a structured array — branch on `type`,
   don't substring-match the text.
 - **Runner process-crash:** empty on *every* channel. Unlike a runtime failure
-  (`exceptionMessage`) or a compile failure (an MCP tool error), it does
-  **not** populate either. Don't re-read your code: **bisect**.
+  (`exceptionMessage`, and `exceptionStackTrace` on current releases) or a
+  compile failure (an MCP tool error), it does **not** populate either; a trace
+  with an empty message is a throw, not a crash. Don't re-read your code: **bisect**.
   Probe first with `eSpace => { throw new Exception("PROBE:ok"); }`; `PROBE:ok`
   in `exceptionMessage` proves the session is healthy and the fault is a
   specific member in your lambda. Then re-issue with **one risky member per call**. Known crash members
@@ -218,7 +221,7 @@ recipes: `servicestudio-mcp-oml/reference/traditional-patterns.md` and
 
 | Topic | File |
 |---|---|
-| Lambda contract, wrap mechanics, CS0103 / silent no-op | `servicestudio-mcp-oml/reference/lambda-contract.md` |
+| Lambda contract, what the host does with `code`, CS0103 / silent no-op | `servicestudio-mcp-oml/reference/lambda-contract.md` |
 | Naming gotchas (eSpace vs Module, IMobile* vs UI, Signature types) | `servicestudio-mcp-oml/reference/model-api-tips.md` |
 | Namespace catalogue | `servicestudio-mcp-oml/reference/model-api-summary.md` |
 | MCP tool surface | `servicestudio-mcp-oml/reference/verb-reference.md` |

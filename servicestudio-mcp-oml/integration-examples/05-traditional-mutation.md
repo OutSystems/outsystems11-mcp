@@ -98,7 +98,7 @@ Combine both edits in one lambda. The host runs the snippet in-process via the b
 }
 ```
 
-What the host literally hands to the sidecar — trailing `}` stripped, `Save` injected, lambda re-closed (matches the contract from § 1 of SKILL.md):
+The same lambda, formatted for reading. The host forwards it to the sidecar unchanged, and the sidecar saves the result to a host-allocated path (the contract from § 1 of SKILL.md):
 
 ```csharp
 eSpace => {
@@ -106,7 +106,6 @@ eSpace => {
     lastViewed.DataType = eSpace.IntegerType;
     var screen = eSpace.WebFlows.SelectMany(f => f.Nodes).OfType<IWebScreen>().First(s => s.Name == "Plan_List");
     screen.Name = "Plans";
-    eSpace.Save("C:\\Users\\…\\<runId>-out.oml");
 }
 ```
 

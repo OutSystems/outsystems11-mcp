@@ -102,8 +102,9 @@ trap.
 
 ## Crash traps hit specifically during migration cleanup
 
-All of these produce the uncatchable-crash signature (empty `stdoutOutput` AND
-empty `mutatedOmlPath`, no exception). **Nothing you did before a crash reaches
+All of these produce the uncatchable-crash signature (empty `stdoutOutput`,
+`exceptionMessage` AND `mutatedOmlPath`, and no `exceptionStackTrace`). **Nothing
+you did before a crash reaches
 you** (and `Console` is rejected by the sandbox — use the throw-probe from
 [`lambda-contract.md`](lambda-contract.md) § "Sandbox" for everything else);
 bisect by removing statements instead. Treat introspection as

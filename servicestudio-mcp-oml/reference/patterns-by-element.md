@@ -2,7 +2,7 @@
 
 The inline sketches below show the **statements that go inside** a full
 `eSpace => { ... }` lambda. When you send them to `applyModelApiCode`, wrap
-them in `eSpace => { ... }` (no `eSpace.Save(...)` — the host appends Save for
+them in `eSpace => { ... }` (no `eSpace.Save(...)` — Service Studio saves for
 you). For full worked versions, the matching file in
 [`../examples/`](../examples/) is authoritative — each is **already** a full
 `eSpace => { ... }` lambda with **no** `eSpace.Save`, so you can use it verbatim
@@ -196,8 +196,11 @@ with no key argument and no reflection. Likewise `assignNode.CreateAssignment("v
 > | Created with | Default nodes |
 > |---|---|
 > | `eSpace.CreateServerAction`, `CreateClientAction`, `screen.CreateScreenAction` | none |
-> | `eSpace.CreateServiceAction` | 1 |
+> | `eSpace.CreateServiceAction` (Service modules only) | 1: a `Comment`, no Start (verified 2026-11-24) |
 > | exposed REST method (`restService.CreateAction`) | **Start + End** — adding another Start gives `InvalidFlow_TooManyNodes: More than one Start found`; delete them first (`m.Nodes.ToList().ForEach(x => x.Delete())`) or build from the existing Start |
+>
+> Service actions exist only in Service modules. On any other module the apply is refused with
+> `Your code used the model feature 'Service Actions in not Service apps' …` and nothing is applied.
 >
 > A missing Start is a TrueChange error `InvalidFlow_NoStart`. Unlike a bare entity, an
 > action **with a signature but no body does survive the save** — so splitting "create

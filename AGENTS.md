@@ -93,7 +93,7 @@ disagree.
   fail with `OML not found: …-in.oml`; run the failed read again on its own (SKILL.md § 2).
 - The `code` arg is a **full `Action<IESpace>` lambda**: `eSpace => { … }`.
   - The parameter must be literally **`eSpace`**.
-  - **Never** call `eSpace.Save(...)` — the host appends its own save.
+  - **Never** call `eSpace.Save(...)` — Service Studio saves the result itself.
   - `code` must **end with `}`** and nothing after it (no trailing newline,
     space, or `;`).
 - **Sandbox:** `code` may only reference the Model API. `Console`, anything
@@ -131,13 +131,16 @@ disagree.
   names are silently renamed, e.g. `GetOrder` → `GetOrder2`), and scan
   `validationMessages` for any entry whose `type` is `"Error"` (values are
   capitalised — compare case-insensitively) to catch *saved-but-invalid*.
-  Runtime errors surface in `exceptionMessage`; code that does not compile never
+  Runtime errors surface in `exceptionMessage`, with `exceptionStackTrace` on
+  current releases; code that does not compile never
   runs and comes back as an MCP tool error (`Script compilation failed` +
   `compilationErrors:` lines), not as a result; success is a non-empty
   `mutatedOmlPath`.
 - **Empty everything = runner process-crash.** If `exceptionMessage` is empty,
-  `validationMessages` is `[]`, **and** `mutatedOmlPath` is `""`, an unsupported
-  API member killed the sidecar. Recover by **bisecting**: probe with
+  `validationMessages` is `[]`, `mutatedOmlPath` is `""`, **and** there is no
+  `exceptionStackTrace`, an unsupported API member killed the sidecar. (A trace
+  with an empty message is a throw: read the trace. Earlier releases send no
+  trace, so there the two look alike.) Recover by **bisecting**: probe with
   `eSpace => { throw new Exception("PROBE:ok"); }` (`PROBE:ok` coming back proves
   the session is healthy), then re-issue with one risky member per call. Known
   crash members: `servicestudio-mcp-oml/reference/reactive-widget-api.md`.

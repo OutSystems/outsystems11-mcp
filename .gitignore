@@ -437,3 +437,6 @@ FodyWeavers.xsd
 
 # koda run-eval results (/koda:run-eval)
 test_outputs/
+
+# Live-check records: kept locally, never synced to the public repo
+/verification/

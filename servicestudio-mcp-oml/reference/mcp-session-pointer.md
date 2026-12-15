@@ -5,7 +5,7 @@ the path of the last successful `applyModelApiCode` save. Successive tool calls
 observe that pointer and reuse it as their input — so a chain of edits flows
 through the host without the agent threading any intermediate paths. The first
 call after the host has no pointer (fresh boot, open module just changed, or
-right after `omlReset` or `omlMerge`) snapshots the live module from Service
+right after `omlReset`) snapshots the live module from Service
 Studio onto disk and uses that snapshot as the starting input.
 
 The pointer is host-only state, kept per open module. The agent neither reads nor sets it explicitly —
@@ -29,14 +29,15 @@ is unchanged. Parallel reads at the moment a new snapshot is taken race and fail
 ## Advance rules
 
 The pointer only advances after `applyModelApiCode` runs successfully. "Success"
-means **the host-allocated out file exists AND `exceptionMessage` is empty.**
+means **the host-allocated out file exists AND no exception was reported**:
+`exceptionMessage` is empty and there is no `exceptionStackTrace`.
 Code that does not compile never runs, so it returns an MCP tool error instead
 of a result and cannot advance the pointer. Read tools never advance it.
 
 | Outcome of `applyModelApiCode` | `exceptionMessage` | `mutatedOmlPath` | Pointer | Next call reads from |
 |---|---|---|---|---|
 | Clean run | empty | path | **advances** | the new out file (auto-chain) |
-| Runtime exception failure | populated (or surfaced as an MCP tool error) | `""` | unchanged | last successful out file, or the live module if no prior success |
+| Runtime exception failure | populated, or empty with an `exceptionStackTrace` (or surfaced as an MCP tool error) | `""` | unchanged | last successful out file, or the live module if no prior success |
 | Compile error failure | *no result — an MCP tool error* | — | unchanged | last successful out file, or the live module if no prior success |
 | Silent no-op (lambda never references `eSpace`) | empty | path | advances — to an **unmodified** OML | the silent-no-op path |
 | Saved-but-invalid (`validationMessages` has a `type: "Error"` entry) | empty | path | advances — to an **invalid** OML | the invalid OML |
@@ -212,6 +213,13 @@ return until they accept, reject, or close the Compare-and-Merge window, which m
 minutes. When their setting allows it to be accepted with no dialog, it returns right
 away.
 
+Claude Code aborts a tool call that sends no response or progress for 300 s, and Studio
+sends no progress while the Compare-and-Merge window is open. The merge still goes through
+when the user accepts it, but the response is lost (verified 2026-11-24). For longer
+reviews the user can set a per-server `timeout` (ms) for this server in their MCP
+settings, or `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (ms) for all servers. After an abort,
+ask the user whether they accepted the merge before you call `omlMerge` again.
+
 When the merge doesn't succeed (`merged: false`), the working copy still holds your
 edits and the file stays on disk. What to do depends on `message` (texts from the
 server code, 2026-11-20):
@@ -285,8 +293,8 @@ another.
   `applyModelApiCode`, nothing more. Read tools take only their documented args
   (`objectName` for the by-name `get<Element>` family, `includeJson` for
   code-returning reads — always `"Never"`).
-- Pointer advances when the out file was written and `exceptionMessage` is
-  empty; otherwise it stays put. On a clean save the
+- Pointer advances when the out file was written and no exception was
+  reported; otherwise it stays put. On a clean save the
   apply response returns that path as `mutatedOmlPath` (the old `omlSaved`
   boolean is gone).
 - `omlReset eSpaceName=<module>` deliberately drops that module's chain

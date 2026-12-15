@@ -183,7 +183,7 @@ See [`04-oml-reset.md`](04-oml-reset.md) for a fuller walkthrough of the drop-an
 
 Two `applyModelApiCode` calls auto-chained through the host's session pointer:
 
-1. Call 1 snapshotted the open module, finalised the agent's lambda (stripped trailing `}`, injected `Save`, re-closed), mutated, wrote the out file, advanced the pointer to it.
+1. Call 1 snapshotted the open module, ran the agent's lambda through the sidecar, which mutated the module and saved the out file, then advanced the pointer to it.
 2. Call 2 read from the pointer (transparent), mutated, wrote a new out file, advanced the pointer again.
 
 The agent passed only `eSpaceName`, a full `code` lambda and `imports` (inside `input`, alongside its `sessionToken`) on every call. No `omlPath`. No `outPath`. No intermediate-file bookkeeping. No `eSpace.Save(...)` in the lambda.
