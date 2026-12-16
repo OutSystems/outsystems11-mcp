@@ -1,4 +1,4 @@
-// Adds a pt-PT locale and translates a Reactive screen's title and Text widgets with CreateOrUpdateTranslation (missing from the generated docs; verified live 2026-11-16)
+// Adds a pt-PT locale and translates a Reactive screen's title and Text widgets with CreateOrUpdateTranslation (missing from the generated docs; verified live 2026-11-16). Compares owner with == because the sandbox rejects static calls such as object.ReferenceEquals
 using OutSystems.Model.UI.Mobile.Widgets;
 
 eSpace => {
@@ -11,7 +11,7 @@ eSpace => {
     // source text (e.g. "TitleExpression.1862713157.1"), so look it up instead of hard-coding it.
     string titleId = null;
     eSpace.ApplyToTextResources((owner, id, type, defaultValue) => {
-        if (object.ReferenceEquals(owner, screen) && id.StartsWith("TitleExpression.")) titleId = id;
+        if (owner == screen && id.StartsWith("TitleExpression.")) titleId = id;
     });
     if (titleId != null) screen.CreateOrUpdateTranslation(pt, titleId, "Início");
 

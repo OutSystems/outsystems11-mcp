@@ -116,7 +116,7 @@ Full lambda: [`../examples/LayoutActionFlow.cs`](../examples/LayoutActionFlow.cs
   - **If:** `TrueTarget` straight down, `FalseTarget` one column right.
   - **Switch:** condition *i* goes *i* columns right, in `Conditions` order; `OtherwiseTarget` goes straight down.
   - **For Each:** `CycleTarget` one column right **on the For Each's row**; `Target` (the exit) goes straight down.
-- **Find the back edges first** (a DFS from Start: an edge to a node still on the stack is a loop-back) and ignore them for placement. That way loops can't inflate depth. A naive "relax to max depth" over all edges pushed For Each flows about 100k units off the canvas (depth 81+ observed).
+- **Find the back edges first** (a DFS from Start: an edge to a node still on the stack is a loop-back) and ignore them for placement. The sandbox allows no recursion or `while` loop ([`../SKILL.md`](../SKILL.md) § 1.1), so the example keeps the DFS stack in a `List` and drives it, and the placement pass, with `foreach` over a list sized to the worst case. That way loops can't inflate depth. A naive "relax to max depth" over all edges pushed For Each flows about 100k units off the canvas (depth 81+ observed).
 - **Place nodes in topological order over the forward edges.** row = max over predecessors, so a merge sits below its deepest branch. column = min over predecessors, so a merge returns to the main column.
 - **Collision shift.** If the target cell is taken, move one column right until it's free, and let the node's successors follow it.
 - **Exception-handler paths aren't reachable from Start.** Place each handler chain with the same rules, starting two columns right of everything placed so far.

@@ -152,6 +152,7 @@ context`. Name the parameter `eSpace` on every release.
 | Anything after the closing `}` | Not on every release | No | a trailing `;` is rejected before the sidecar runs (`INVALID_ARGUMENT`); trailing whitespace broke the first release |
 | Lambda parameter ≠ `eSpace` | Earlier releases: no (`CS0103`) | Earlier releases: no | earlier releases return an MCP tool error carrying the diagnostics; current ones run it as sent |
 | Mentions `Console`, a `System.…` name, reflection, or imports a non-`OutSystems.Model` namespace | No — rejected by the sandbox before compiling | No | MCP tool error naming the offending token (§ "Sandbox" below) |
+| Uses C# outside the sidecar's subset: a `for` / `while` loop, `try`/`catch`, a local function, a lambda stored in a variable, a non-allowed static call | No — rejected by the sidecar before compiling | No | MCP tool error with one `restrictionErrors:` line per violation (§ "Sandbox" below) |
 | Ends with `throw new Exception("PROBE:" + s)` | Yes | No (by design) | `exceptionMessage` = your text; `validationMessages` still returned; pointer unchanged |
 
 ## Why Service Studio does the save
@@ -189,11 +190,13 @@ error envelope, as an MCP tool error (`OML_TOOL_VERB_FAILURE` /
 `OML_TOOL_PROTOCOL_ERROR`). **A compile failure has no result at all** — code
 that doesn't compile never runs, so it returns an MCP tool error
 (`OML_TOOL_CODE_REJECTED`) whose message carries the diagnostics, one per line
-prefixed `compilationErrors:`. Don't look for them in the result.
+prefixed `compilationErrors:` (or `restrictionErrors:` when the sidecar's C# subset
+rejects it, § "Sandbox"). Don't look for them in the result.
 A client may show only the message: Claude Code shows `An error occurred invoking
 'applyModelApiCode': <message>`, without these code names. Tell errors apart by the
 message: a compile error starts
-`[-32602] Script compilation failed` (verified 2026-11-24).
+`[-32602] Script compilation failed` (verified 2026-11-24), a C#-subset rejection
+`[-32602] Script validation failed`.
 The session pointer only advances when the out file was written and
 no exception was reported — which is
 exactly when `mutatedOmlPath` is populated. **`mutatedOmlPath` alone doesn't
@@ -220,6 +223,7 @@ Failed attempts keep reads pointed at the last good state.
 | `exceptionMessage` populated at runtime (e.g. `Named("Foo")` on a missing entity, a wrong cast), or empty with an `exceptionStackTrace` | The lambda compiled but threw | Add a null guard or fix the cast. For a System / referenced entity, `eSpace.Entities` is local-only — resolve via `eSpace.References.Named("(System)")` and cast to the `*Signature` interface (see [`patterns-by-element.md`](patterns-by-element.md) § "FK to a System / referenced entity") |
 | Clean response, but a follow-up `get*` doesn't reflect the mutation | The silent no-op — the lambda compiled and ran but never touched `eSpace` | Rewrite so the body actually mutates `eSpace` |
 | Tool error `'code' must only reference the OutSystems Model API … (found 'X')` or `Import 'X' is not allowed` | The sandbox rejected the snippet before compiling | Remove `X`: use the typed Model API, the throw-probe instead of `Console`, and fully qualified `ServiceStudio.Plugin.*` types instead of importing them (§ "Sandbox") |
+| Tool error with `restrictionErrors: (line,col) error: …` lines | The sidecar's C# subset rejected the snippet before compiling | Rewrite each flagged construct as its row in § "The sidecar's check" says |
 | `validationMessages` has a `type: "Error"` entry | Saved-but-invalid — the model compiled and saved but has a TrueChange error | Fix the offending element (often a hard-coded aggregate name that was auto-renamed); see [`patterns-by-element.md`](patterns-by-element.md) |
 
 The recovery is always the same shape: read the response, edit the lambda,
@@ -277,9 +281,40 @@ compiling** (verified live 2026-09-30):
 | C# 12 collection expressions — `[a, b]`, `List<T> l = [...]` | `'code' is not valid C#: Invalid expression term '['` (the pre-parser targets an older language version) | `new[] { a, b }`; for OutSystems list/record literals use `ExpressionDefinition.Parse("[ { Value: 1, Label: \"a\" } ]")` |
 | `ServiceStudio.Model.*` internals | `CS0234` (not referenced) | not reachable — the capability is unsupported |
 
-`obj.GetType().Name` is still allowed (useful to print a node or widget kind), and so is
-`obj.GetType().GetInterfaces()` (verified 2026-10-01): use it to find which interfaces a widget
-actually implements when a cast or member fails to compile.
+`obj.GetType().Name` is still allowed (useful to print a node or widget kind). `GetInterfaces()`
+passed this screen on 2026-10-01, but the sidecar check below rejects it.
+
+### The sidecar's check (MCP contract 6)
+
+After the host's screen, the sidecar validates the lambda against a C# subset before compiling
+(checked against the sidecar on 2026-12-09). Each violation is one line of the
+`OML_TOOL_CODE_REJECTED` error:
+
+```
+[-32602] Script validation failed with 1 error(s): …
+restrictionErrors: (1,23) error: while loops are not allowed.
+```
+
+| `restrictionErrors` text | Use instead |
+|---|---|
+| `for loops are not allowed.` (also `while`, `do`) | `foreach`. For a walk of unknown length, iterate over a list sized to the worst case and `break` when done |
+| `local function declarations are not allowed.` | inline the helper, or precompute its results into a `Dictionary` with a `foreach` |
+| `Lambda expressions are only allowed as arguments to method calls (e.g., LINQ methods).` | lambdas only inside LINQ or Model API calls such as `ApplyToTextResources`; no `Action<…>` / `Func<…>` variables |
+| `Method calls must be on member access expressions.` | call methods as `x.Method(…)`: this also rejects calling a local function or delegate, and `nameof(…)` |
+| `Static method calls are not allowed unless explicitly whitelisted.` | interpolation or `+` for `string.Format` / `string.Concat`, `==` for `object.ReferenceEquals`. `string.Join`, `string.IsNullOrEmpty` and `Math.Max` pass |
+| `Enumerable.Range is not allowed.` | a `foreach` over the collection you're counting |
+| `try/catch blocks are not allowed.` (also `using`, `lock`, `goto`) | check with `if` first; let a real failure surface in `exceptionMessage` |
+| `Property 'GetInterfaces' is not allowed on Type. Only [FullName, Name] are permitted.` | `GetType().Name` and `is` checks |
+| `Property 'CreateGlobalKey' is not allowed on IModelServices. Only [ParseGlobalKey, ParseKey] are permitted.` | `Services.ModelServices.ParseGlobalKey("<module key>*<element key>")` |
+| `Anonymous object creation is not allowed.` | a tuple |
+| `Array creation with size specifiers is not allowed.` | `new[] { … }` or a `List<T>` |
+| `Expression '…' has type '…' from namespace 'System.Reflection' which is not from an allowed namespace.` | the typed member (table below) |
+
+Allowed and verified the same day: `foreach` with `break` / `continue`, `if`, `switch` statements
+and expressions, `throw new Exception(…)`, `is` / `as` patterns, `out var`, tuples, `List`,
+`Dictionary`, `HashSet`, `Queue`, `Stack`, LINQ with lambdas, string interpolation and instance
+string methods, `ToString()`, `typeof(T).Name`, enum members, `ExpressionDefinition.Parse`, and
+typed setters such as `entity.IdentifierAttribute = idAttr`.
 
 ### The throw-probe — how to see values now
 

@@ -11,8 +11,8 @@
 using OutSystems.Model;
 
 eSpace => {
-    var assetKey = Services.ModelServices.ParseKey("2d879040-d5e0-4a01-8c98-2e2353dc8f3d");
-    var elementKey = Services.ModelServices.ParseKey("7442b0c3-3206-4a62-891a-489d033867fd");
-    var globalKey = Services.ModelServices.CreateGlobalKey(assetKey, elementKey);
+    // "<asset key>*<element key>", as dashed GUIDs or compact keys (verified 2026-12-16).
+    // The sandbox allows ParseGlobalKey and ParseKey on ModelServices, not CreateGlobalKey.
+    var globalKey = Services.ModelServices.ParseGlobalKey("2d879040-d5e0-4a01-8c98-2e2353dc8f3d*7442b0c3-3206-4a62-891a-489d033867fd");
     eSpace.AddDependency(globalKey);
 }

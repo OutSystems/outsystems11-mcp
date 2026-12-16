@@ -19,7 +19,7 @@ module.
 
 ## 0. Contract check, session token and argument envelope
 
-**Check the MCP contract first.** This skill is **written for MCP contract 3**. The first line
+**Check the MCP contract first.** This skill is **written for MCP contract 6**. The first line
 of the server's instructions says `Service Studio <version>, MCP contract <N>.` If N is higher,
 the second line says where to get the latest skill: tell the user, offer to install it, and install
 it only if they agree. If N is lower or the line is missing (contract 1), follow
@@ -80,7 +80,9 @@ What the host does with `code`, plus the silent-no-op trap:
 written `System.…`, and reflection (`GetProperties`, `GetMethod`, `Invoke`, …)
 are rejected before compile with a tool error (`'code' must only reference the
 OutSystems Model API … (found 'X')`). Unqualified BCL basics (`Exception`,
-`List<T>`, LINQ, `string.Join`, `GetType().Name`) are fine.
+`List<T>`, LINQ, `string.Join`, `GetType().Name`) are fine. The sidecar then rejects C# outside a small subset (SKILL.md § 1.1): `for` / `while` / `do`
+loops (use `foreach`), `try`/`catch`, local functions, lambdas stored in a variable, and static
+calls such as `string.Format` (use interpolation).
 
 **Probe by throwing, not printing.** Build a string and end the lambda with
 `throw new Exception("PROBE:" + s);`. The text arrives in `exceptionMessage`;
@@ -132,7 +134,7 @@ releases never send it), `stdoutOutput`, `stderrOutput`, `validationMessages`,
 |---|---|---|---|---|
 | Clean run | result | empty | `[]` / warnings only | path (success signal) |
 | Runtime exception failure | result | populated, plus `exceptionStackTrace`; a throw with an empty message leaves only the trace | — | `""` |
-| Compile error / sandbox rejection | **MCP tool error — no result** (`Script compilation failed` + `compilationErrors:`) | — | — | — |
+| Compile error / sandbox rejection | **MCP tool error — no result** (`Script compilation failed` + `compilationErrors:`, or `Script validation failed` + `restrictionErrors:`) | — | — | — |
 | Throw-probe (`PROBE:…`) | result | your probe text | in-memory model's messages | `""` (nothing saved) |
 | **Silent no-op** (never touched `eSpace`) | result | empty | `[]` | path — but unchanged OML |
 | **Saved but invalid** (TrueChange error) | result | empty | has a `type: "Error"` entry | path — but invalid |

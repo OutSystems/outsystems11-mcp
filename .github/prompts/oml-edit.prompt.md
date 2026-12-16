@@ -14,7 +14,7 @@ share https://www.outsystems.com/legal/beta-features-agreement.
 
 Do this for the request below:
 
-0. **Contract.** This skill is **written for MCP contract 3**; the first line of the server's
+0. **Contract.** This skill is **written for MCP contract 6**; the first line of the server's
    instructions names the server's (if you can't see them, `createSessionToken`'s description
    says the same). If it's higher, offer the user the latest skill from the repository the second line names, and install
    it only if they agree. If it's lower or missing, follow
@@ -45,7 +45,9 @@ Do this for the request below:
    (`eSpace.ServerActions.Named("X")`) and mutate it. Never replay `get*`
    read-back, which is creation code and makes a renamed duplicate. Prefer lifting a matching example from
    `servicestudio-mcp-oml/examples/*.cs`. Sandbox: no `Console`, `System.…` or
-   reflection in `code`; `imports` only `OutSystems.Model.*` (fully qualify
+   reflection in `code`, `foreach` as the only loop, no `try`/`catch`, local functions,
+   lambdas stored in variables, or static calls such as `string.Format` (use interpolation);
+   `imports` only `OutSystems.Model.*` (fully qualify
    `ServiceStudio.Plugin.*` types). To inspect something, end the lambda with
    `throw new Exception("PROBE:" + s);` and read `exceptionMessage`.
 3. **Verify.** Confirm `exceptionMessage` is empty, `mutatedOmlPath` is

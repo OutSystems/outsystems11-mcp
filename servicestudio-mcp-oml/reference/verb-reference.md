@@ -164,7 +164,8 @@ releases (or as an MCP tool error such as
 `OML_TOOL_VERB_FAILURE` if the sidecar returned a JSON-RPC error envelope).
 **There is no `compilationErrors` field** — code that doesn't compile never
 runs, so it returns an MCP tool error (`OML_TOOL_CODE_REJECTED`) carrying the
-diagnostics instead of a result. The session pointer advances only when the out
+diagnostics instead of a result, one per line prefixed `compilationErrors:` (or
+`restrictionErrors:` when the sidecar's C# subset rejects it). The session pointer advances only when the out
 file was written and no exception was reported.
 
 ## Read tools

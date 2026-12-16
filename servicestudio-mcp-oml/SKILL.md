@@ -17,7 +17,7 @@ description: >-
   module through Service Studio MCP, including who created or last changed a
   screen, block, action or entity and when ("changed by", "modified by",
   "last edited", "who touched"). Not for runtime OutSystems platform debugging:
-  design-time only. This skill is written for MCP contract 3.
+  design-time only. This skill is written for MCP contract 6.
 ---
 
 # OutSystems Model API for `applyModelApiCode`
@@ -93,14 +93,14 @@ differs from ODC's published examples in one important way (see § 1).
 
 ## 0. Contract check, session token and argument envelope
 
-**This skill is written for MCP contract 3.** The first line of the server's instructions names the
-server's contract: `Service Studio <version>, MCP contract <N>.` Compare it with 3:
+**This skill is written for MCP contract 6.** The first line of the server's instructions names the
+server's contract: `Service Studio <version>, MCP contract <N>.` Compare it with 6:
 
-- **3:** carry on.
-- **Higher than 3:** the server is newer than this skill. The second line of its instructions says
+- **6:** carry on.
+- **Higher than 6:** the server is newer than this skill. The second line of its instructions says
   where to get the latest skill: tell the user, offer to install it, and install it only if they
   agree. The new skill only loads in a new session.
-- **Lower than 3, or no contract line** (contract 1): follow that contract's notes in
+- **Lower than 6, or no contract line** (contract 1): follow that contract's notes in
   [`reference/contracts.md`](reference/contracts.md).
 
 On any contract, where a tool's live description differs from this skill, follow the description.
@@ -225,7 +225,8 @@ outside the OutSystems Model API with a tool error:
   (`GetProperties`, `GetProperty`, `GetMethod`, `Invoke`, …) — nor file, process, environment,
   registry, interop or network access. → `'code' must only reference the
   OutSystems Model API … (found 'X')`. Unqualified basics still work: `List<T>`,
-  `Exception`, `string.Join`, LINQ, `Action<…>`, `obj.GetType().Name`.
+  `Dictionary<K, V>`, `HashSet<T>`, tuples, `Exception`, `string.Join`, LINQ,
+  `obj.GetType().Name`.
 - **`imports`** may only contain `OutSystems.Model` or its sub-namespaces →
   otherwise `Import 'X' is not allowed`. Write other types fully qualified in the
   code instead — `ServiceStudio.Plugin.NRWidgets.IInput` and
@@ -233,6 +234,26 @@ outside the OutSystems Model API with a tool error:
 - Service Studio's internal `ServiceStudio.Model.*` types are not available.
 - The pre-parser rejects C# 12 **collection expressions** (`[a, b]`) with
   `'code' is not valid C#: Invalid expression term '['` — write `new[] { a, b }`.
+
+**Then the sidecar checks the code again, statement by statement**, before it
+compiles. It allows a small subset of C#, so write plain, flat code. A violation
+comes back as the `OML_TOOL_CODE_REJECTED` tool error (§ 3), with one line per
+violation: `restrictionErrors: (line,col) error: <rule>`. Verified against the
+sidecar on 2026-12-09:
+
+| Rejected | Use instead |
+|---|---|
+| `for`, `while` and `do` loops (`for loops are not allowed.`) | `foreach`, the only loop. When the number of steps isn't known up front, iterate over a list sized to the worst case and `break` when done ([`examples/LayoutActionFlow.cs`](examples/LayoutActionFlow.cs)) |
+| Local functions, and lambdas anywhere but as a method argument: `Action<…>` / `Func<…>` variables, recursion through them | Inline the helper's expression. Precompute what you'd look up into a `Dictionary`. Replace recursion with a `List` used as a stack inside a `foreach` |
+| `try`/`catch`, `using`, `lock`, `goto` | Let the exception surface in `exceptionMessage`. Check with `if` before acting |
+| Static calls outside a short allow-list: `string.Format`, `string.Concat`, `int.Parse`, `Guid.NewGuid`, `object.ReferenceEquals`, `Enumerable.Range`, `nameof(…)` | String interpolation or `+`, `==` to compare model objects. `string.Join`, `string.IsNullOrEmpty` and `Math.Max` are allowed |
+| On a `Type`, any member but `Name` and `FullName` (`GetInterfaces`, `GetProperties`, …) | `obj.GetType().Name`, `is` / `as` checks, and the interfaces in [`docs/`](docs/) |
+| On `Services.ModelServices`, any member but `ParseKey` and `ParseGlobalKey` (`CreateGlobalKey`, …) | `ParseGlobalKey("<module key>*<element key>")` |
+| Anonymous types (`new { A = 1 }`) and sized arrays (`new int[3]`) | Tuples, `new[] { … }` or a `List<T>` |
+
+Service Studio releases older than MCP contract 6 don't run this second check:
+[`reference/contracts.md`](reference/contracts.md). Code that passes it works on
+those too.
 
 **To see values, throw them.** There is no `Console` output any more. Build a
 string and end the lambda with `throw new Exception("PROBE:" + s);` — the text
@@ -252,9 +273,8 @@ cut the string at the first `" ["`. With this you can rewrite existing expressio
 in place: read the text, transform it, then call `SetValue`, `SetArgumentValue` or
 `SetVisible`. Run a probe that prints a few values first, because the suffix
 differs by property (`[ValueExpression[…]]`, `[Visible[…]]`).
-`obj.GetType().GetInterfaces()` also passes the sandbox. Use it to find which
-interfaces a widget actually implements when a cast or member fails to compile.
-It is the only reflection call that passes — `GetProperties` is still rejected.
+To find which interface a widget implements when a cast or member fails to
+compile, print `obj.GetType().Name` and test candidates with `is`.
 To list a type's settable members, read its interface in [`docs/`](docs/)
 (e.g. `IInput` in `docs/ServiceStudio.Plugin.NRWidgets.Generated.cs`).
 
@@ -545,7 +565,7 @@ Each `validationMessages` entry is an object, not a line of text:
 | Clean run | result | empty | `[]` (or warnings only) | path | advances |
 | Runtime exception failure | result (or an MCP tool error) | populated, plus `exceptionStackTrace`; a throw with an empty message leaves only the trace | — | `""` | unchanged |
 | **Compile error failure** (malformed C#) | **MCP tool error** — no result at all | — | — | — | unchanged |
-| **Sandbox rejection** (`Console`, `System.…`, reflection, or a non-`OutSystems.Model` import — § 1.1) | **MCP tool error** — no result at all | — | — | — | unchanged |
+| **Sandbox rejection** (`Console`, `System.…`, reflection, a non-`OutSystems.Model` import, or C# outside the sidecar's subset such as a `while` loop or a local function — § 1.1) | **MCP tool error** — no result at all | — | — | — | unchanged |
 | **Throw-probe** (deliberate `throw new Exception("PROBE:…")`, § 1.1) | result | your probe text | in-memory model's messages | `""` | unchanged |
 | **Silent no-op** (lambda compiles + saves but never touches `eSpace` — e.g. `eSpace => { var n = eSpace.Name; }`) | result | empty | `[]` | path | advances — but to an **unmodified** OML |
 | **Saved but invalid** (clean compile + save, but the model has a TrueChange error) | result | empty | has a `type: "Error"` entry | path | advances — but to an **invalid** OML |
@@ -1039,6 +1059,9 @@ Quick checklist (each already covered in detail above):
 - Using `Console.WriteLine`, `System.…`-qualified names or reflection, or
   passing a non-`OutSystems.Model` namespace in `imports` — rejected before
   compile; throw a `PROBE:` exception to see values (§ 1.1).
+- Using a `for` / `while` loop, `try`/`catch`, a local function, a lambda stored in
+  a variable or a static call such as `string.Format` — the sidecar rejects them
+  before compile (§ 1.1). `foreach`, LINQ and interpolation cover the same ground.
 - Assuming the name you asked for is the name you got — a taken name
   (including an entity-action name like `GetOrder` once entity `Order` has an
   identifier) is silently suffixed (`GetOrder2`), and attribute names are cut
@@ -1101,15 +1124,13 @@ Quick checklist (each already covered in detail above):
 - **CS1503 `cannot convert from 'IForm' to 'IContainer'`.** Reactive widget parents
   share no common interface. `IForm`, `IContainer`, `IPlaceholderContentWidget`,
   `IList` and the rest each declare their own `CreateWidget<T>`, and an `IForm` is
-  not an `IContainer`. To reuse an `IContainer` helper for form fields, create a
-  container inside the form first (`form.CreateWidget<ServiceStudio.Plugin.NRWidgets.IContainer>()`)
-  and pass that.
-- **CS1593 / CS7036 on your own `Action<A, B>` helper.** The lambda's parameter count,
-  and every call to it, must match the type arguments exactly, because `Action<…>` has
-  no optional parameters. For helpers, prefer a typed local function
-  (`void AddField(ServiceStudio.Plugin.NRWidgets.IContainer c, string label) { … }`).
-  Local functions pass the sandbox (verified 2026-10-17), give clearer errors, and
-  support optional parameters.
+  not an `IContainer`. To lay out form fields as you would in a container, create a
+  container inside the form (`form.CreateWidget<ServiceStudio.Plugin.NRWidgets.IContainer>()`)
+  and create the fields in it with the `foreach` below.
+- **Writing a helper as a local function or an `Action<…>` variable.** The sandbox
+  rejects both (§ 1.1). To add several similar fields, put their data in a list of
+  tuples and create each one in a `foreach`
+  (`foreach (var f in new[] { ("Name", "Text"), ("Email", "Email") }) { … }`).
 - Setting `Description` on an `IUserException`. It has only `Name` plus the audit
   fields (`CreatedBy`, `LastModifiedBy`, `LastModifiedDate`, `LastMergedBy`,
   `LastMergedDate`), so this fails with CS1061 (verified 2026-10-17). Service Studio's

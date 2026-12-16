@@ -10,7 +10,7 @@ field whose meaning changed. This skill is written for one contract, named in
 The first line of the server's instructions names it:
 
 ```
-Service Studio <version>, MCP contract 3.
+Service Studio <version>, MCP contract 6.
 ```
 
 The second line says where to get the latest skill (`https://github.com/OutSystems/outsystems11-mcp`)
@@ -22,10 +22,22 @@ Install it only if the user agrees. It loads in the next new session.
   description says the same: `This server speaks MCP contract <N>.`, then the skill pointer. On
   contract 1 it says neither.
 
+## Contracts 5, 4 and 3
+
+Releases from the first one that reports contract 3 until the first one that reports contract 6.
+Service Studio 11.55.102 is the first release that reports contract 5.
+They work as this skill describes, except that they don't check the C# subset in
+[`SKILL.md`](../SKILL.md) § 1.1, so `for` loops, local functions, `try`/`catch` and the rest compile
+there. Code written for the subset runs unchanged on them, so write it that way on every release.
+
+Contract 3 and 4 servers also lack tools that later contracts added, so check the live tool list
+before relying on one.
+
 ## Contract 2
 
-Releases from 11.55.99 until the first one that reports contract 3. They work as this skill
-describes, except for secret site properties:
+Releases from 11.55.99 until the first one that reports contract 3. Everything in
+[Contracts 5, 4 and 3](#contracts-5-4-and-3) applies to these builds too, and so do these differences
+for secret site properties:
 
 - Reads return the default value of a site property marked as Secret. Never read it out, print it
   or pass it on.
