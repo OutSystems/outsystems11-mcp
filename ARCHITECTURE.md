@@ -79,7 +79,7 @@ host changes it cannot see.
 **Evidence:**
 - `servicestudio-mcp-oml/SKILL.md` (§ "Do NOT use for" / § 8 "Known gaps") — explicitly scopes the skill to the MCP tool contract and defers server behaviour to the host.
 - `servicestudio-mcp-oml/reference/verb-reference.md` — points at `Host/McpToolNames.cs` and `Tools/*.cs` as the host's source of truth, which are *not* present in this repo.
-- Repository contains only `.md`, `.cs` examples, `.json`/`.txt` doc artifacts, and `effectiveness.yml` — no project/build files.
+- Repository contains only `.md`, `.cs` examples, `.json`/`.txt` doc artifacts, and `effectiveness.yml`, plus the release tooling in `release/`, which packages the skill and never runs against a module.
 
 ### T2. The `code` argument must be a complete `eSpace => { ... }` lambda with no `eSpace.Save(...)`
 

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Content-only package: tools/servicestudio-mcp-oml-<Version>.zip, which Service Studio embeds.
+       Pack with: dotnet pack release/McpSkill.csproj -p:Version=X.Y.Z -p:SkillZip=<zip> -o <dir> -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>OutSystems.ServiceStudio.McpSkill</PackageId>
+    <Authors>OutSystems</Authors>
+    <Description>Release zip of the servicestudio-mcp-oml skill, embedded by Service Studio's MCP server.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoBuild>true</NoBuild>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <!-- Read before the SDK defaults Version to 1.0.0, so a pack without -p:Version is caught. -->
+    <RequestedVersion>$(Version)</RequestedVersion>
+    <ExpectedSkillZipName>servicestudio-mcp-oml-$(Version).zip</ExpectedSkillZipName>
+    <!-- A relative SkillZip is relative to where dotnet pack runs, not to this folder. -->
+    <SkillZipPath Condition="'$(SkillZip)' != ''">$([MSBuild]::NormalizePath('$(MSBuildStartupDirectory)', '$(SkillZip)'))</SkillZipPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(SkillZipPath)" Pack="true" PackagePath="tools/" />
+  </ItemGroup>
+
+  <Target Name="CheckSkillZip" BeforeTargets="GenerateNuspec">
+    <Error Condition="'$(RequestedVersion)' == ''" Text="Pass the release version with -p:Version=X.Y.Z." />
+    <Error Condition="'$(SkillZipPath)' == '' Or !Exists('$(SkillZipPath)')" Text="SkillZip must name the zip built by build-release.ps1." />
+    <Error Condition="'$([System.IO.Path]::GetFileName($(SkillZipPath)))' != '$(ExpectedSkillZipName)'"
+           Text="SkillZip must be $(ExpectedSkillZipName), the zip Service Studio embeds for version $(Version)." />
+  </Target>
+
+</Project>

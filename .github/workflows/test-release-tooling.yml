@@ -1,0 +1,30 @@
+name: Test release tooling
+
+# Runs the release tooling's tests on every PR, so a change that breaks them fails here, before
+# tag-on-merge creates a tag that can't be moved.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-release-tooling:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+
+      # The tests skip without pwsh or dotnet; here a missing tool fails the job instead.
+      - name: Show the tools the tests need
+        run: |
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+          dotnet --version
+          git --version
+
+      - name: Test the release tooling
+        run: python3 -m unittest discover -s release -v

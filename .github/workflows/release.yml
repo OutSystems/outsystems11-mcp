@@ -1,0 +1,210 @@
+name: Release skill
+
+on:
+  push:
+    tags: ['v*.*.*']
+  # Run it by hand on the release tag (Use workflow from > Tags), so the run's ref is the tag
+  # the skill-release environment allows.
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Create the GitHub Release and push the package. Off, it only builds and checks.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+  PUBLIC_REPO: OutSystems/outsystems11-mcp
+  FEED: https://pkgs.dev.azure.com/OutSystemsRD/_packaging/ArtifactRepository/nuget/v3/index.json
+  PACKAGE_ID: OutSystems.ServiceStudio.McpSkill
+
+jobs:
+  # Runs the repository's own code, so it gets no secrets.
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Check the tag
+        id: tag
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != tag ] || [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Run this on a vX.Y.Z tag, not $GITHUB_REF_TYPE '$TAG'."
+            exit 1
+          fi
+          version=${BASH_REMATCH[1]}
+          commit=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}") || { echo "::error::Tag $TAG does not exist."; exit 1; }
+          {
+            echo "version=$version"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "VERSION=$version"
+            echo "ZIP=out/servicestudio-mcp-oml-$version.zip"
+            echo "NUPKG=out/$PACKAGE_ID.$version.nupkg"
+          } >> "$GITHUB_ENV"
+
+      - name: Test the release tooling
+        run: python3 -m unittest discover -s release -v
+
+      - name: Build the zip
+        shell: pwsh
+        run: ./release/build-release.ps1 $env:TAG out
+
+      - name: Pack
+        run: dotnet pack release/McpSkill.csproj -nologo -p:Version="$VERSION" -p:SkillZip="$ZIP" -o out
+
+      - name: Check the package holds the zip
+        id: package
+        run: |
+          set -euo pipefail
+          expected=$(cut -d ' ' -f 1 "$ZIP.sha256")
+          packed=$(unzip -p "$NUPKG" "tools/$(basename "$ZIP")" | sha256sum | cut -d ' ' -f 1)
+          if [ "$packed" != "$expected" ]; then
+            echo "::error::The package's zip hashes $packed, the built zip $expected."
+            exit 1
+          fi
+          echo "sha256=$expected" >> "$GITHUB_OUTPUT"
+          echo "::notice::$(basename "$ZIP") SHA-256 $expected"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            ${{ env.ZIP }}
+            ${{ env.ZIP }}.sha256
+            ${{ env.NUPKG }}
+
+  # Publishes the files the build job made. "Re-run failed jobs" reuses them, so a retry
+  # publishes the same bytes; a full re-run rebuilds, and the checks below stop it from
+  # publishing bytes that differ from what is already out.
+  publish:
+    needs: build
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    # Holds the publishing secrets. Its deployment rule allows only vX.Y.Z tags, so no branch can use them.
+    environment: skill-release
+    # The public repository gets main from a sync that can take hours.
+    timeout-minutes: 200
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      COMMIT: ${{ needs.build.outputs.commit }}
+      SHA256: ${{ needs.build.outputs.sha256 }}
+      ZIP: out/servicestudio-mcp-oml-${{ needs.build.outputs.version }}.zip
+      NUPKG: out/OutSystems.ServiceStudio.McpSkill.${{ needs.build.outputs.version }}.nupkg
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: out
+
+      # The sync carries main only, so the release tag is made here once the commit is on main there.
+      - name: Tag the public repository
+        env:
+          GH_TOKEN: ${{ secrets.SKILL_PUBLIC_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            if status=$(gh api "repos/$PUBLIC_REPO/compare/$COMMIT...main" --jq .status 2> compare.err); then
+              case "$status" in
+                identical|ahead) break ;;
+                *) echo "::error::main on $PUBLIC_REPO does not hold $COMMIT (compare status: $status)."; exit 1 ;;
+              esac
+            fi
+            if ! grep -q "HTTP 404" compare.err; then
+              cat compare.err
+              exit 1
+            fi
+            if [ "$attempt" -eq 36 ]; then
+              echo "::error::$COMMIT did not reach $PUBLIC_REPO within 3 hours."
+              exit 1
+            fi
+            echo "Waiting for $COMMIT on $PUBLIC_REPO ($attempt/36)"
+            sleep 300
+          done
+          if gh api "repos/$PUBLIC_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" --silent 2> tag.err; then
+            echo "::notice::Tagged $COMMIT on $PUBLIC_REPO as $TAG"
+          elif [ "$(gh api "repos/$PUBLIC_REPO/git/ref/tags/$TAG" --jq .object.sha 2> /dev/null)" = "$COMMIT" ]; then
+            echo "::notice::$TAG already tags $COMMIT on $PUBLIC_REPO"
+          else
+            cat tag.err
+            echo "::error::Could not tag $COMMIT on $PUBLIC_REPO as $TAG."
+            exit 1
+          fi
+
+      # Before the feed push, which can't be undone: a feed version with no Release would send
+      # agents to a download that doesn't exist.
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.SKILL_PUBLIC_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          name=$(basename "$ZIP")
+          if ! assets=$(gh release view "$TAG" --repo "$PUBLIC_REPO" --json assets --jq '.assets[].name'); then
+            gh release create "$TAG" "$ZIP" "$ZIP.sha256" --repo "$PUBLIC_REPO" --verify-tag --title "$TAG" \
+              --notes "SHA-256 of $name: $SHA256"
+            exit 0
+          fi
+          if ! grep -qx "$name" <<< "$assets"; then
+            gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --repo "$PUBLIC_REPO"
+            exit 0
+          fi
+          mkdir -p published
+          gh release download "$TAG" --repo "$PUBLIC_REPO" --pattern "$name" --dir published --clobber
+          released=$(sha256sum "published/$name" | cut -d ' ' -f 1)
+          if [ "$released" != "$SHA256" ]; then
+            echo "::error::The Release already holds a $name that hashes $released, not $SHA256. Agents download that one, so push the package packed from it by hand."
+            exit 1
+          fi
+          echo "::notice::The Release already holds this zip."
+
+      - name: Push the package
+        env:
+          FEED_TOKEN: ${{ secrets.SKILL_FEED_TOKEN }}
+        run: |
+          set -euo pipefail
+          dotnet nuget add source "$FEED" --name skill-feed --username az --password "$FEED_TOKEN" --store-password-in-clear-text
+          # The feed refuses a version twice, so a retry skips it; the next step checks its bytes.
+          dotnet nuget push "$NUPKG" --source skill-feed --api-key az --skip-duplicate
+
+      - name: Check both outlets publish the same zip
+        env:
+          GH_TOKEN: ${{ secrets.SKILL_PUBLIC_RELEASE_TOKEN }}
+          FEED_TOKEN: ${{ secrets.SKILL_FEED_TOKEN }}
+        run: |
+          set -euo pipefail
+          name=$(basename "$ZIP")
+          mkdir -p published
+          gh release download "$TAG" --repo "$PUBLIC_REPO" --pattern "$name" --dir published --clobber
+          released=$(sha256sum "published/$name" | cut -d ' ' -f 1)
+
+          base=$(curl -fsSL -u "az:$FEED_TOKEN" "$FEED" | python3 -c '
+          import json, sys
+          print(next(r["@id"] for r in json.load(sys.stdin)["resources"] if r["@type"].startswith("PackageBaseAddress")))')
+          id=${PACKAGE_ID,,}
+          curl -fsSL -u "az:$FEED_TOKEN" -o published/package.nupkg "${base%/}/$id/$VERSION/$id.$VERSION.nupkg"
+          packaged=$(unzip -p published/package.nupkg "tools/$name" | sha256sum | cut -d ' ' -f 1)
+
+          if [ "$released" != "$SHA256" ] || [ "$packaged" != "$SHA256" ]; then
+            echo "::error::Expected $SHA256; the GitHub Release has $released, the package $packaged."
+            exit 1
+          fi
+          echo "::notice::$TAG published: both outlets hold $SHA256"

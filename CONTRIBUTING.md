@@ -5,7 +5,8 @@ for the OutSystems 11 MCP — packaged for Claude Code (the
 optimized path) plus GitHub Copilot via a thin adapter, and Antigravity, Kiro, Codex CLI
 and Cursor via their native `SKILL.md`/`AGENTS.md` support. The skill is **content, not
 code** — Markdown, C# example snippets, and generated reference files that teach
-a coding agent how to drive Service Studio's in-process MCP Server. There is no
+a coding agent how to drive Service Studio's in-process MCP Server. Apart from the
+release tooling in [`release/`](release/) (see [Releases](#releases)), there is no
 compiler, no package manager, and no CI pipeline in this repo (the MCP server
 itself ships inside Service Studio 11.55.91 and later, and is built elsewhere).
 
@@ -29,7 +30,8 @@ what a running agent sees.
 
 ## Development Workflow
 
-"Testing a change" here means one of two things — there is no unit-test runner.
+"Testing a change" to the skill means one of two things — the skill content has no
+unit-test runner. (The release tooling has its own tests: see [Releases](#releases).)
 
 1. **Manual end-to-end (primary).** Run the installer script from
    [`scripts/`](scripts/) against your local checkout — `bash scripts/install.sh
@@ -65,13 +67,18 @@ in SKILL.md or the reference docs, update the matching scenario points.
 
 - The YAML frontmatter `name` and `description` drive skill activation — the
   `description` is what makes Claude load the skill, so it must enumerate the real
-  trigger phrases and tool names. Edit it deliberately.
+  trigger phrases and the main tool names (`applyModelApiCode` and the merge and
+  publish tools); the body lists the full catalogue. Edit it deliberately.
 - **Mind Kiro's 1024-character cap on `description`.** Claude Code has no equivalent
   limit, so this is the binding constraint on the trigger list, and the current
-  description is 1017 characters, only 7 under it. If you add trigger phrases, measure
-  the folded length — Kiro will reject the skill before any other harness complains.
+  description is 1019 characters, 5 under it. A release test fails the PR once the
+  folded description is over 1024 UTF-8 bytes; Kiro would reject the skill before any
+  other harness complains.
   `name` must also stay lowercase-with-hyphens and match the folder name (Kiro
-  enforces this; Claude Code does not).
+  enforces this, and so does a release test; Claude Code does not).
+- **Keep `metadata.version: 0.0.0-dev` exactly as it is.** The release script writes the
+  tag's version in its place, and refuses to build a tag whose `SKILL.md` lacks it, so never
+  set a real number here.
 - **Tool names are exact.** Use the host's camelCase names verbatim
   (`applyModelApiCode`, `getDataModel`, `omlMerge`, …). The old `oml_`-prefixed
   snake_case names no longer exist — do not reintroduce them.
@@ -150,10 +157,15 @@ rows pointing at whatever the discovery story turns out to be.
 ## Pull Request Process
 
 The repository is early — no branch-naming or commit-message convention is
-established yet, and `.github/` holds Copilot configuration rather than PR
-templates or workflows (there is no CI). Use the standard flow: fork off `main`,
+established yet, and `.github/` holds Copilot configuration plus its workflows: the PR
+automation, `require-release-label.yml`, `test-release-tooling.yml`, and the release workflows below. Use the standard flow: fork off `main`,
 open a PR against `main`, and get it reviewed before merge; CODEOWNERS requests the
-`rd-o11-frontend-runtime` team automatically. Keep changes scoped to the skill content and avoid committing
+`rd-o11-frontend-runtime` team automatically.
+
+Every PR to `main` carries exactly one release label, and the workflow fails until it does:
+`major` when the skill would be wrong on an older Service Studio, `minor` when it adds guidance
+an older one can live without, `patch` for a fix or rewording, and `skip-release` when nothing
+agents read changes (the release tooling, the README, setup docs). Keep changes scoped to the skill content and avoid committing
 anything environment-specific (the `.gitignore` covers Visual Studio noise, not
 skill files).
 
@@ -185,15 +197,70 @@ the skill to a new number in one PR:
   `scenario_31`) move to the new number: they quote the server instructions or
   `createSessionToken`'s description, and score "written for contract 6".
 
-Merge it **before the Service Studio release that reports N ships**: that release's instructions
-send agents to `OutSystems/outsystems11-mcp`, which only has what `main` here has synced to it.
-Every Service Studio release gets the skill from that `main`, so keep the notes for older contracts.
+Merge it **before the Service Studio release that reports N ships**. A Service Studio release
+that names no skill version sends agents to `OutSystems/outsystems11-mcp`'s `main`, which only has
+what `main` here has synced to it, so keep the notes for older contracts. A Service Studio release
+that names a skill version gets only the release it pins: cut the release (see [Releases](#releases))
+and bump `OSMcpSkillVersion` in O11IDE's `Directory.Build.props` to it.
 Once that release ships:
 
 - put its version in the README table's row for N, and the first version of each other release
   line that picks up N;
 - tag the commit that moved the skill to N as `contract-N`, and push the tag. It stays in this
   repository: the sync to `OutSystems/outsystems11-mcp` carries `main` only.
+
+## Releases
+
+The skill is released by version, `vX.Y.Z`, as one zip: on a GitHub Release, and in the
+`OutSystems.ServiceStudio.McpSkill` package that Service Studio embeds. Both must be the same
+file, since Service Studio names its SHA-256: build the zip once and publish that file to both,
+because a rebuild on another machine can compress to different bytes. The tooling is in [`release/`](release/):
+
+- `next_version.py latest` picks the newest `vX.Y.Z` tag from the tags on its input, and
+  `next_version.py next vX.Y.Z` gives the next version from the labels of the PRs on its input;
+  it prints an empty line when they ask for no release. The first tag is made by hand.
+- `build-release.ps1 vX.Y.Z <out>` zips the skill folder as committed at the tag (never the
+  working tree), writes the version into `SKILL.md`, and writes the zip's SHA-256 beside it.
+- `McpSkill.csproj` packs that zip:
+  `dotnet pack release/McpSkill.csproj -p:Version=X.Y.Z -p:SkillZip=<out>/servicestudio-mcp-oml-X.Y.Z.zip`.
+  It refuses a zip whose name doesn't match the version.
+
+`test-release-tooling.yml` runs the release tooling's tests on every PR to `main`, so a change that
+breaks them fails before a tag exists; a missing `pwsh` or `dotnet` fails it rather than skipping
+tests. Two workflows release:
+
+- `tag-on-merge.yml`: on every push to `main`, tags the head with the next version from the
+  release labels of the PRs merged since the newest `vX.Y.Z` tag, found through each commit's PR,
+  not its message. It does nothing before the first tag, when the head is already released or no
+  longer the tip of `main`, or when no PR asks for a release. A commit with no PR, or a PR merged
+  without labels, gets a warning.
+- `release.yml`: on a `vX.Y.Z` tag, a build job with no secrets runs the tests, builds the zip and
+  packs it. A publish job then waits, up to 3 hours, for the sync to bring the tagged commit to
+  `main` on `OutSystems/outsystems11-mcp`, tags it there itself, creates the GitHub Release, pushes
+  the package to the `ArtifactRepository` feed last, since the feed refuses a version twice, and
+  checks that both hold the same bytes. To retry, use "Re-run failed jobs": it publishes the files
+  the build job already made. It never replaces a zip already on the Release, and fails if one
+  there differs. To run it by hand, pick the tag under "Use workflow from > Tags"; it refuses a
+  branch. With `publish` off it only builds and checks; the zip and package are kept as the run's
+  artifact.
+
+They need three secrets, each kept in a GitHub environment whose deployment rule lets only the
+right ref use it, so no branch can reach them. A repository admin creates both environments:
+
+| Environment     | Deployment rule | Secrets                                          |
+|-----------------|-----------------|--------------------------------------------------|
+| `skill-tag`     | `main` only     | `SKILL_TAG_TOKEN`                                |
+| `skill-release` | `v*.*.*` tags   | `SKILL_PUBLIC_RELEASE_TOKEN`, `SKILL_FEED_TOKEN` |
+
+`SKILL_TAG_TOKEN` creates tags here (the default token can't, as its tags start no workflow); its
+owner must be allowed past the rules that protect tags in this repository.
+`SKILL_PUBLIC_RELEASE_TOKEN` creates the tag and the Release on `OutSystems/outsystems11-mcp`, and
+its owner must be allowed past the rules that protect tags there too. `SKILL_FEED_TOKEN` pushes to
+and reads the feed.
+
+Run the tooling's tests with `python -m unittest discover -s release` from the repository root.
+The `build-release.ps1` tests need PowerShell 7.3 or later (`pwsh`): they are skipped when `pwsh` isn't installed, and fail on
+an older one. The `McpSkill.csproj` tests need `dotnet`, and are skipped without it.
 
 ## Useful Commands
 

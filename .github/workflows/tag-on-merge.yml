@@ -1,0 +1,86 @@
+name: Tag release on merge
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# Per ref, so a manual run on another branch never cancels a queued run on main.
+concurrency:
+  group: tag-on-merge-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Holds SKILL_TAG_TOKEN. Its deployment rule allows only main, so no other branch can use it.
+    environment: skill-tag
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Work out the next version
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "::notice::HEAD is no longer the tip of main."
+            exit 0
+          fi
+          latest=$(git tag --merged HEAD | python3 release/next_version.py latest)
+          if [ -z "$latest" ]; then
+            echo "::notice::No vX.Y.Z tag on main yet. The first release is tagged by hand."
+            exit 0
+          fi
+          if [ -n "$(git tag --contains HEAD | python3 release/next_version.py latest)" ]; then
+            echo "::notice::HEAD is already released."
+            exit 0
+          fi
+          : > "$RUNNER_TEMP/prs.txt"
+          for sha in $(git rev-list --first-parent "$latest..HEAD"); do
+            # One line per merged PR: its number, then its labels, tab-separated.
+            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
+              --jq '.[] | select(.merged_at != null) | [(.number | tostring)] + [.labels[].name] | join("\t")')
+            if [ -z "$prs" ]; then
+              echo "::warning::$sha is on main without a merged PR, so it asks for no release."
+              continue
+            fi
+            echo "$prs" >> "$RUNNER_TEMP/prs.txt"
+          done
+          version=$(python3 release/next_version.py next "$latest" < "$RUNNER_TEMP/prs.txt")
+          if [ -z "$version" ]; then
+            echo "::notice::No release label since $latest."
+          else
+            echo "Next release: v$version"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Tag the merge
+        if: steps.next.outputs.version != ''
+        uses: actions/github-script@v9
+        env:
+          TAG: v${{ steps.next.outputs.version }}
+        with:
+          # A tag pushed with the default token starts no workflow, and release.yml must run on it.
+          github-token: ${{ secrets.SKILL_TAG_TOKEN }}
+          script: |
+            const tag = process.env.TAG;
+            const sha = context.sha;
+            try {
+              await github.rest.git.createRef({ ...context.repo, ref: `refs/tags/${tag}`, sha });
+              core.notice(`Tagged ${sha} as ${tag}`);
+            } catch (error) {
+              if (error.status !== 422) throw error;
+              const existing = await github.rest.git.getRef({ ...context.repo, ref: `tags/${tag}` }).catch(() => null);
+              if (existing?.data.object.sha !== sha) throw error;
+              core.notice(`${tag} already tags ${sha}`);
+            }

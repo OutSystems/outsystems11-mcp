@@ -1,23 +1,22 @@
 ---
 name: servicestudio-mcp-oml
 description: >-
-  Provides the C# Model API contract for Service Studio's in-process MCP
-  Server — full `eSpace => { ... }` lambdas (no `eSpace.Save(...)`) that mutate
-  the open `.oml` module via the `applyModelApiCode` MCP tool. Covers the
-  full-lambda contract, the Model API surface (entities, attributes, screens,
-  server / client actions, structures, roles), the sandbox,
-  the edit session that chains edits, the camelCase tool
-  catalogue (`getDataModel`, `getScreen`, `runQuery`, `getValidationMessages`,
-  `listOpenModules`, `openModule`, `searchDependencyElements`, …), the session token + `input` envelope, and the host-only
-  `omlReset` / `omlMerge` / `refreshReferences` / `addDependency` / `omlPublish` / `omlClone`
-  tools. Use when calling `applyModelApiCode`, working with the Service Studio
-  MCP oml tools, editing an open module via Service Studio MCP, editing or
-  modifying `.oml`, writing Model API code, or asking to add an entity /
-  attribute via the Model API. Also use for read-only questions about an O11
-  module through Service Studio MCP, including who created or last changed a
-  screen, block, action or entity and when ("changed by", "modified by",
-  "last edited", "who touched"). Not for runtime OutSystems platform debugging:
-  design-time only. This skill is written for MCP contract 6.
+  The C# Model API contract for Service Studio's in-process MCP Server - full
+  `eSpace => { ... }` lambdas (no `eSpace.Save(...)`) that mutate the open
+  `.oml` module via the `applyModelApiCode` MCP tool. Covers the full-lambda
+  contract, the Model API surface (entities, attributes, screens, server /
+  client actions, structures, roles), the sandbox, the edit session that
+  chains edits, the camelCase tool catalogue, the session token + `input`
+  envelope, and the host-only `omlReset` / `omlMerge` / `refreshReferences`
+  / `omlPublish` tools. Use when calling `applyModelApiCode`, working with the
+  Service Studio MCP oml tools, editing an open module or `.oml`, writing
+  Model API code, or adding an entity / attribute. Also use for read-only
+  questions about an O11 module through Service Studio MCP, such as who
+  created or last changed a screen, block, action or entity ("changed by",
+  "modified by", "last edited", "who touched"). Design-time only, not for
+  runtime platform debugging. This skill is written for MCP contract 6.
+metadata:
+  version: 0.0.0-dev
 ---
 
 # OutSystems Model API for `applyModelApiCode`

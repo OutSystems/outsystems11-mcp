@@ -440,3 +440,6 @@ test_outputs/
 
 # Live-check records: kept locally, never synced to the public repo
 /verification/
+
+# Release tooling (release/), not build output
+!/release/

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This repository distributes a single skill, `servicestudio-mcp-oml/`, for the OutSystems 11 MCP, packaged for Claude Code (the optimized path) plus GitHub Copilot, Antigravity, Kiro, Codex CLI and Cursor. The skill teaches an agent to read and mutate an OutSystems 11 module open in Service Studio via the embedded MCP server's `applyModelApiCode` tool. **This repo is skill content (Markdown, C# example lambdas, generated reference files) — there is no build system, no runtime, and no executable entry point.**
+This repository distributes a single skill, `servicestudio-mcp-oml/`, for the OutSystems 11 MCP, packaged for Claude Code (the optimized path) plus GitHub Copilot, Antigravity, Kiro, Codex CLI and Cursor. The skill teaches an agent to read and mutate an OutSystems 11 module open in Service Studio via the embedded MCP server's `applyModelApiCode` tool. **This repo is skill content (Markdown, C# example lambdas, generated reference files) — apart from the release tooling in `release/` (a zip script, a NuGet pack project and their Python tests), there is no build system, no runtime, and no executable entry point.** `SKILL.md`'s frontmatter keeps `metadata.version: 0.0.0-dev` word for word: the release script writes the tag's version in its place (CONTRIBUTING.md "Releases").
 
 Note the distinction: working **on** this repo means editing the skill content. Using the skill (driving a live OutSystems module) is what the content teaches an *end user's* agent to do — that is not this task.
 
