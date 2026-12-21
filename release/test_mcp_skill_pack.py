@@ -9,6 +9,9 @@ from pathlib import Path
 PROJECT = Path(__file__).with_name("McpSkill.csproj")
 DOTNET = shutil.which("dotnet")
 ZIP_BYTES = b"PK\x05\x06" + b"\x00" * 18
+# MSBuild reads environment variables as properties, so a VERSION set by the release job
+# would stand in for the -p:Version each test passes or leaves out.
+PACK_ENV = {name: value for name, value in os.environ.items() if name.upper() not in {"VERSION", "SKILLZIP"}}
 
 
 @unittest.skipUnless(DOTNET, "dotnet is not installed")
@@ -37,7 +40,7 @@ class McpSkillPackTests(unittest.TestCase):
             cwd=cwd,
             capture_output=True,
             text=True,
-            env={**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"},
+            env={**PACK_ENV, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"},
         )
 
     def test_the_package_holds_exactly_the_zip_under_tools(self):
