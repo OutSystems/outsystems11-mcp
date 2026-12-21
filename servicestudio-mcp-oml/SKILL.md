@@ -8,8 +8,8 @@ description: >-
   server / client actions, structures, roles), the sandbox,
   the edit session that chains edits, the camelCase tool
   catalogue (`getDataModel`, `getScreen`, `runQuery`, `getValidationMessages`,
-  `listOpenModules`, `openModule`, …), the session token + `input` envelope, and the host-only
-  `omlReset` / `omlMerge` / `omlRefreshReferences` / `omlPublish`
+  `listOpenModules`, `openModule`, `searchDependencyElements`, …), the session token + `input` envelope, and the host-only
+  `omlReset` / `omlMerge` / `refreshReferences` / `addDependency` / `omlPublish` / `omlClone`
   tools. Use when calling `applyModelApiCode`, working with the Service Studio
   MCP oml tools, editing an open module via Service Studio MCP, editing or
   modifying `.oml`, writing Model API code, or asking to add an entity /
@@ -36,7 +36,7 @@ differs from ODC's published examples in one important way (see § 1).
 
 > **Beta Feature (write tools).** The write capabilities this skill teaches — mutating
 > `applyModelApiCode` lambdas, `startOmlEditSession`, `endOmlEditSession`, `omlMerge`,
-> `omlReset`, `omlRefreshReferences` and `omlPublish` — are a Beta Feature: a non-final OutSystems capability provided to collect
+> `omlReset`, `refreshReferences`, `addDependency`, `omlPublish` and `omlClone` — are a Beta Feature: a non-final OutSystems capability provided to collect
 > customer feedback. They can change significantly, including through breaking changes, or be
 > discontinued. **The first time you use a write tool in a conversation, tell the user it's a
 > Beta Feature and share https://www.outsystems.com/legal/beta-features-agreement.** The read tools are Generally Available and need no notice.
@@ -56,6 +56,7 @@ differs from ODC's published examples in one important way (see § 1).
 - [§ 3 — The `applyModelApiCode` invocation shape](#3-the-applymodelapicode-invocation-shape)
 - [§ 3.1 — Finalising — auto-merge after the last mutation](#31-finalising--auto-merge-after-the-last-mutation)
 - [§ 3.2 — Refreshing references and publishing](#32-refreshing-references-and-publishing)
+- [§ 3.3 — Adding a dependency](#33-adding-a-dependency)
 - [§ 4 — Default imports](#4-default-imports)
 - [§ 4.1 — Module style support](#41-module-style-support)
 - [§ 5 — Common patterns (pointers)](#5-common-patterns-pointers)
@@ -73,8 +74,9 @@ differs from ODC's published examples in one important way (see § 1).
 - Calling any of the `get*` read tools, `runQuery`, `listOpenModules`,
   `getValidationMessages`, or the host-only `startOmlEditSession` /
   `endOmlEditSession` / `omlReset` / `omlMerge` tools.
-- Finding, opening or closing a module through Service Studio MCP
-  (`searchApps`, `openModule`, `closeModule`).
+- Finding, opening, cloning or closing a module through Service Studio MCP
+  (`searchApps`, `openModule`, `omlClone`, `closeModule`).
+- Adding a reference to another module (`searchDependencyElements`, `addDependency`).
 - Answering who created or last changed an element, and when (§ 2, "Who changed
   it").
 - Writing C# Model API code — entities, attributes, screens, server / client
@@ -117,8 +119,8 @@ means contract 1.
    them that the dialog may be behind other windows. Keep it for the whole agent session and **reuse it after a
    reconnect** — never request a second one for the same session.
 2. **Pass `sessionToken` as a top-level argument on every other call** —
-   including `omlPublish`, `omlRefreshReferences` and `getRoleExceptions`:
-   their schemas don't declare it, but send it anyway: each rejects a call without it ("This tool requires a valid session token"; `getRoleExceptions` verified 2026-10-01, `omlPublish` 2026-10-17). If your client refuses to send a parameter missing from the schema, ask the user to publish or refresh from Service Studio.
+   every tool but `createSessionToken` declares it. Servers on contract 4 or earlier don't
+   declare it on `omlPublish`, `omlRefreshReferences` and `getRoleExceptions`: send it anyway.
 3. **Every tool except `listOpenModules` takes its arguments wrapped in `input`:**
 
 ```jsonc
@@ -156,10 +158,19 @@ that isn't open. Later contract 1 builds have some of these tools: see
    On `status: "opening"`, call again with the same `moduleKey` and `environment`.
    On `opened` or `alreadyOpen`, use the returned `module.tabId`. Tell the user which
    module you opened.
-4. **Close what you opened** with `closeModule` (`eSpaceName` = its `tabId`) when you are
-   done, and before opening more in a long task, because a window holds 12 tabs. It refuses
-   a module the user opened. After a merge, tell the user first that Studio will ask them
-   to save. On `status: "closing"`, call again.
+4. **Clone a module only when the user asks for a copy.** `omlClone`
+   (`input: { eSpaceName }`) opens a new module named `CloneOf<name>` in a new tab; nothing
+   is saved or published. Tell the user you cloned it. On `cloned: true`, pass the returned
+   `module.tabId` as `eSpaceName` from then on: every clone of a module gets the same name.
+   On `cloned: false`, tell the user the `message`; a protected module has to be cloned by
+   the developer in Service Studio. Servers before contract 5 have no `omlClone`: ask the
+   user to clone the module in Service Studio.
+5. **Close what you opened or cloned** with `closeModule` (`eSpaceName` = its `tabId`) when
+   you are done, and before opening more in a long task, because a window holds 12 tabs. It
+   refuses a module the user opened. After a merge, tell the user first that Studio will ask
+   them to save. For a clone, Studio may offer Upload instead of Save, and Don't Save on a
+   clone that was never saved or uploaded deletes it, with any changes you merged: say so
+   too. On `status: "closing"`, call again; `message` says what Studio is waiting for.
 
 Statuses, refusals, waits and errors: [`reference/module-discovery.md`](reference/module-discovery.md).
 
@@ -328,11 +339,12 @@ or the edit needs detail. A module summary built from one getter per element too
 | `getValidationMessages` | TrueChange validation messages against the current pointer's OML; optional `filter` of `info` / `warning` / `error` |
 | `listOpenModules` | The open modules (one row per tab, with `tabId`), each with `moduleType` (see § 4.1). `listApps` on early contract 1 builds |
 | `searchApps` | The environment's modules, open or not, grouped by application (§ 0.1) |
+| `searchDependencyElements` | The other modules this module can reference and their public elements, with what it already references (§ 3.3). Reads the server and the live module, not the edit session |
 
-Every read tool except `getReferrers` and `getDataExposure` goes through the sidecar.
+Every read tool except `getReferrers`, `getDataExposure` and `searchDependencyElements` goes through the sidecar.
 Without an edit session, those reads snapshot the live module and reuse that snapshot while
 the module is unchanged. While an edit session is open, they read its working copy instead
-(§ 2.1). `getReferrers` and `getDataExposure` run inside Service Studio on the live module:
+(§ 2.1). `getReferrers`, `getDataExposure` and `searchDependencyElements` run inside Service Studio on the live module:
 they take no snapshot, are safe in parallel, and miss your unmerged applies, so run them
 before editing or after `omlMerge`. See
 [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md).
@@ -406,7 +418,7 @@ was not verified live.
 > sidecar — so the value is effectively ignored, yet the field must still be
 > present or the MCP call fails to deserialize. **Always pass `"Never"`.** The
 > name-list tools (`getScreenNames`, `getRoleNames`, …), `listOpenModules`,
-> `searchApps`, `runQuery`, `getValidationMessages`, `getReferrers`, `getDataExposure`
+> `searchApps`, `searchDependencyElements`, `runQuery`, `getValidationMessages`, `getReferrers`, `getDataExposure`
 > and `getObjectByCompoundKey` take no `includeJson`. By-name reads
 > (`getServerAction`, `getScreen`, …) name the element with `objectName`.
 
@@ -570,6 +582,15 @@ Each `validationMessages` entry is an object, not a line of text:
 | **Silent no-op** (lambda compiles + saves but never touches `eSpace` — e.g. `eSpace => { var n = eSpace.Name; }`) | result | empty | `[]` | path | advances — but to an **unmodified** OML |
 | **Saved but invalid** (clean compile + save, but the model has a TrueChange error) | result | empty | has a `type: "Error"` entry | path | advances — but to an **invalid** OML |
 | **Runner process-crash** (an unsupported API member kills the sidecar mid-run) | result | **empty**, and no `exceptionStackTrace` | `[]` | `""` | unchanged |
+| **Unmerged-change cap** (20 saves since the last `merged: true` — see below) | **MCP tool error** (`UNMERGED_ADVANCE_CAP_REACHED`) — the code doesn't run | — | — | — | unchanged |
+
+> **Merge at least every 20 saves.** Each call that advances the session pointer adds one to
+> the module's count of unmerged changes. Once it reaches 20, the next `applyModelApiCode` fails with
+> `UNMERGED_ADVANCE_CAP_REACHED` ("Too many unmerged changes (20 without a merge); call omlMerge before
+> continuing.") without running your code. Call `omlMerge` with the last `mutatedOmlPath` (§ 3.1),
+> then carry on: the count resets when it returns `merged: true`, or when the session ends. A merge the
+> developer rejects leaves the count as it was. The limit is a Service Studio setting, so take the
+> number from the error rather than assuming 20.
 
 > **⚠️ The process-crash row wastes the most time.** An unsupported API member
 > kills the sidecar mid-run, giving **empty everything**, so a throw-probe at
@@ -795,16 +816,27 @@ still open.
 
 ## 3.2 Refreshing references and publishing
 
-Two host tools act on the **live** module in Service Studio, not on the pointer chain.
-Their schemas don't declare `sessionToken`; send it anyway (§ 0):
+Two host tools act on the **live** module in Service Studio, not on the pointer chain:
 
-- **`omlRefreshReferences`** — `{ "input": { "eSpaceName": … }, "sessionToken": … }` → `{ message, hasErrors, hasWarnings }`.
-  Refreshes every reference to its latest version (Manage Dependencies → *Refresh All*).
-  It does **not** add a new dependency. **Refresh outside an edit session.** If a session
+- **`refreshReferences`** — `{ "input": { "eSpaceName": …, "producers": [ … ] }, "sessionToken": … }` → `{ message, hasErrors, hasWarnings, unmatchedProducers }`.
+  `producers` is optional. Without it, the tool refreshes every reference to its latest version
+  (Manage Dependencies → *Refresh All*) and removes references to modules that no longer exist.
+  With it, a list of producer module names as Manage Dependencies shows them, only the
+  references to those producers are refreshed: other references stay as they are and broken
+  references are not removed. Names that match no reference come back in `unmatchedProducers`
+  (absent when `producers` is omitted) and are named in `message`: check them for a typo.
+  Names are trimmed, de-duplicated and matched ignoring case, and an empty list, or one with no
+  usable name, fails with `INVALID_ARGUMENT`: omit `producers` to refresh everything.
+  When Service Studio cannot read the references from the server, `message` says the refresh
+  failed, with or without `producers`. Service Studio also shows an error dialog, and the call
+  returns once someone dismisses it.
+  It updates the elements the module already references. It does **not** add a new dependency,
+  or the elements a producer gained since. **Refresh outside an edit session.** If a session
   has unmerged edits, the refresh ends it the way `omlReset` does, and those edits are
   lost. If it has none, the session stays open on
   a working copy taken before the refresh, which lacks the refreshed references. So refresh
   before `startOmlEditSession`, or merge, `endOmlEditSession`, refresh, and start a new one.
+  Servers on contract 4 or earlier name it `omlRefreshReferences` and take no `producers`.
 - **`omlPublish`** — `{ "input": { "eSpaceName": … }, "sessionToken": … }`. 1-Click Publishes the open module
   and waits for the result. It needs a write permission the user grants in the MCP Server
   dialog; while that is withheld it returns status `blocked`. **Only call it when the user
@@ -821,6 +853,58 @@ Their schemas don't declare `sessionToken`; send it anyway (§ 0):
   `{ "published": false, "status": "blocked", "reason": "Publishing requires a write permission the user has not granted. Ask the user to publish from Service Studio, or to allow automatic merge and publish in the MCP Server dialog.", "messages": [] }`
   (verified 2026-10-03). Then tell the user, and let them publish from Service Studio or change
   the setting. Don't retry.
+
+## 3.3 Adding a dependency
+
+`applyModelApiCode` can't add one (§ 8), so two host tools do it. Both act on the **live**
+module, not the pointer chain, and read from the server, so Service Studio must be logged in:
+
+- **`searchDependencyElements`** (read-only) — `{ "input": { "eSpaceName": …, "producer": …, "textFilter": … }, "sessionToken": … }`
+  → `{ status, message, hasMore, modules: [{ name, key, referencesThisModule, elements: [{ name, key, kind, isReferenced }] }] }`.
+  `producer` and `textFilter` are optional: `producer` (a key or an exact name) keeps one
+  module, and `textFilter` keeps the elements whose name contains the text, ignoring case.
+  `isReferenced` says whether the open module already references the element, and
+  `referencesThisModule` whether that producer already references this module. `status` is `ok`,
+  `blocked` (Service Studio is busy, for example a dialog is open) or `failure` (read
+  `message`). At most 200 elements come back: when `hasMore` is true, the list is cut short, so
+  narrow it with `producer` or `textFilter`. It can offer elements that Manage Dependencies would hide.
+- **`addDependency`** — `{ "input": { "eSpaceName": …, "producer": …, "elements": [ … ] }, "sessionToken": … }`
+  → `{ status, message, added, alreadyReferenced, notPublic, missing, incompatible, alsoAdded, circularWarning, hasErrors, hasWarnings }`.
+  `producer` is one module's key or exact name, and `elements` are keys or exact names from
+  `searchDependencyElements`. It adds the reference to the live module in one undoable step and
+  opens no dialog; the next read sees it.
+  - **It needs a write permission** the user grants in the MCP Server dialog (allow automatic
+    merge and publish). While that is withheld the status is `blocked` and nothing changes: tell
+    the user, and don't retry.
+  - **Call it outside an edit session.** With a session open, or with unmerged changes, it fails
+    with `OML_EDIT_SESSION_ALREADY_STARTED` and changes nothing: `omlMerge`, `endOmlEditSession`,
+    add, then `startOmlEditSession` again. Add before the session starts, so its working copy has
+    the reference.
+  - **Status:** `added`; `nothingToAdd` when every element is already referenced (listed in
+    `alreadyReferenced`); `blocked`; or `failure` (read `message`, `notPublic`, `incompatible` and `missing`).
+    A `failure` can still have added some of the elements: they are listed in `added`.
+    Elements already referenced are reported, not added again. It doesn't refresh the references the
+    module already has: use `refreshReferences` for that (§ 3.2). `notPublic` are elements the
+    producer has but does not expose; `missing` were not found; `incompatible` are elements this kind of module is not allowed to
+    reference (its kind is not supported by the module's runtime). `blocked` also means
+    another operation on the module was still running after 30 seconds: call again
+    (`startOmlEditSession` fails with `MODULE_BUSY` in the same case). `alsoAdded` lists elements you did not request that the added
+    ones depend on, for example a structure used as an input type: Service Studio imports them
+    with the request, so the module can grow by more than you named. A name that no public
+    element has fails the whole call with `INVALID_ARGUMENT`, names it, and adds nothing.
+  - A non-empty `circularWarning` means the producer already references this module, so the two
+    now reference each other: tell the user. Only two-module cycles are detected, and only among
+    modules open against the same environment. When Service Studio could not check, `message`
+    says so: look for a circular reference yourself.
+  - `hasErrors` and `hasWarnings` describe the module's validation after the add (read
+    `getValidationMessages` for the details). They aren't recomputed when nothing is added.
+
+  Verified 2026-11-30: adding two unreferenced elements of one producer returned `added`, and a
+  read-back showed both referenced with the existing references intact. Repeating the call
+  returned `nothingToAdd`. An unknown element name failed with `Module 'X' has no public element
+  'Y'` and added nothing. A call with an edit session open was refused (`An OML edit session is
+  open or holds unmerged changes for this module…`), and a session started after the add saw
+  the new reference.
 
 ## 4. Default imports
 
@@ -894,8 +978,8 @@ O11 BPT use [`examples/AddProcessWithHumanActivity.cs`](examples/AddProcessWithH
 | Full-lambda contract, what the host does with `code`, earlier-release CS0103 trap, silent no-op | [`reference/lambda-contract.md`](reference/lambda-contract.md) |
 | Naming gotchas (eSpace vs Module, IMobile* vs UI, Signature types) | [`reference/model-api-tips.md`](reference/model-api-tips.md) |
 | Model API namespace catalogue | [`reference/model-api-summary.md`](reference/model-api-summary.md) |
-| MCP tool surface (`applyModelApiCode`, the `get*` read tools, `runQuery`, `listOpenModules`, `getValidationMessages`, host-only `omlReset` + `omlMerge`) | [`reference/verb-reference.md`](reference/verb-reference.md) |
-| Choosing `eSpaceName` (`tabId` / `key` / `name`, `MODULE_AMBIGUOUS`), `listOpenModules`, `searchApps`, `openModule` / `closeModule` statuses, waits and refusals, early contract 1 builds' `listApps` | [`reference/module-discovery.md`](reference/module-discovery.md) |
+| MCP tool surface (`applyModelApiCode`, the `get*` read tools, `runQuery`, `listOpenModules`, `getValidationMessages`, host-only `omlReset`, `omlMerge`, `addDependency` and `searchDependencyElements`) | [`reference/verb-reference.md`](reference/verb-reference.md) |
+| Choosing `eSpaceName` (`tabId` / `key` / `name`, `MODULE_AMBIGUOUS`), `listOpenModules`, `searchApps`, `openModule` / `omlClone` / `closeModule` statuses, waits and refusals, early contract 1 builds' `listApps` | [`reference/module-discovery.md`](reference/module-discovery.md) |
 | MCP contract numbers, and what differs on a server older than this skill's contract | [`reference/contracts.md`](reference/contracts.md) |
 | Session pointer mechanics, `omlReset`, `omlMerge`, `mutatedOmlPath` | [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md) |
 | Module style detection payload, full `*Traditional` verb table, Reactive-vs-Traditional interface mapping | [`reference/module-style-support.md`](reference/module-style-support.md) |
@@ -931,7 +1015,8 @@ Server. Start with [`integration-examples/01-add-entity-via-mcp.md`](integration
 
 The MCP host wraps the bundled sidecar's verbs and adds the
 host-only `createSessionToken`, `listOpenModules`, `searchApps`, `openModule`,
-`closeModule`, `omlReset`, `omlMerge`, `omlRefreshReferences` and `omlPublish` tools.
+`omlClone`, `closeModule`, `searchDependencyElements`, `omlReset`, `omlMerge`, `refreshReferences`,
+`addDependency` and `omlPublish` tools.
 Current gaps:
 
 - **The generated [`docs/`](docs/) miss the O11 process (BPT) API.** It exists
@@ -965,15 +1050,17 @@ Current gaps:
   `omlReset` drops the chain and re-snapshots the live module. There is no
   general undo, and a reset can't be undone either: `omlMerge` refuses the
   discarded copy.
-- **Adding a new external / cross-module dependency is not supported.** A
+- **`applyModelApiCode` can't add a new external / cross-module dependency.** A
   snippet referencing a not-yet-resident element (e.g.
   `eSpace.AddDependency(globalKey)` / `eSpace.RefreshDependency(globalKey)` for
   a Forge / system / external element) fails in the sidecar with `The event
   IModelServices.ResolveModuleSignature must be set first` — **even for an
-  element that is already referenced**. Add the dependency in Service Studio
-  (Manage Dependencies) first, then re-run. Referencing an *already-resident*
+  element that is already referenced**. Add the dependency with
+  `searchDependencyElements` and `addDependency` (§ 3.3) first, outside an edit
+  session, then re-run. On a server older than contract 4, add it in Service Studio
+  (Manage Dependencies) instead. Referencing an *already-resident*
   dependency works (e.g. System `User` via `eSpace.References.Named("(System)")`,
-  no `RefreshDependency` needed). `omlRefreshReferences` (§ 3.2) only refreshes
+  no `RefreshDependency` needed). `refreshReferences` (§ 3.2) only refreshes
   existing references to their latest version.
 - **The output of a `Record List To Excel` node can't be referenced in an
   expression.** `IRecordListToExcelNode` can be created, but every reference to
@@ -1056,6 +1143,9 @@ Quick checklist (each already covered in detail above):
   or passing a module name as `openModule`'s `moduleKey`. Closing a module the user opened,
   or closing a merged module without first telling the user Studio will ask them to save
   (§ 0.1).
+- Cloning a module the user didn't ask to copy, or addressing a clone by its name
+  `CloneOf<name>` instead of the returned `module.tabId`. Closing a clone without first
+  telling the user that Don't Save deletes a clone that was never saved or uploaded (§ 0.1).
 - Using `Console.WriteLine`, `System.…`-qualified names or reflection, or
   passing a non-`OutSystems.Model` namespace in `imports` — rejected before
   compile; throw a `PROBE:` exception to see values (§ 1.1).
@@ -1073,7 +1163,7 @@ Quick checklist (each already covered in detail above):
 - Making a Reactive screen public with `screen.AnonymousAccess = true` — `omlMerge` drops it.
   Add `eSpace.AnonymousRole` to `screen.Roles` instead, and check access on the **live** module after
   the merge ([`reference/patterns-by-element.md`](reference/patterns-by-element.md) § "Screen access").
-- Calling `omlRefreshReferences` inside an edit session. It ends a session with unmerged
+- Calling `refreshReferences` inside an edit session. It ends a session with unmerged
   edits, or leaves the working copy without the refreshed references (§ 3.2).
   Calling `omlPublish` without being asked to publish (§ 3.2).
 - Building O11 BPT processes with `CreateBusinessProcess` (the ODC Workflows

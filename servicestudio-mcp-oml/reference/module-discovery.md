@@ -1,15 +1,18 @@
-# Finding, opening and closing modules
+# Finding, opening, cloning and closing modules
 
 Every tool that reads or changes a module names it in `input.eSpaceName`. This file
-covers how to choose that value, and the four tools that find, open and close modules:
-`listOpenModules`, `searchApps`, `openModule` and `closeModule`.
+covers how to choose that value, and the five tools that find, open, clone and close modules:
+`listOpenModules`, `searchApps`, `openModule`, `omlClone` and `closeModule`.
 
 > **Source of truth:** `Tools/ListOpenModulesTool.cs`, `Tools/SearchAppsTool.cs`,
-> `Tools/OpenModuleTool.cs`, `Tools/CloseModuleTool.cs`, `Tools/ModuleResolver.cs`,
-> `Apps/EnvironmentModules.cs`, `Apps/ModuleOpener.cs` and `Apps/ModuleCloser.cs` in the
+> `Tools/OpenModuleTool.cs`, `Tools/OmlCloneTool.cs`, `Tools/CloseModuleTool.cs`,
+> `Tools/ModuleResolver.cs`, `Apps/EnvironmentModules.cs`, `Apps/ModuleOpener.cs`,
+> `Clone/ServiceStudioModuleCloneProvider.cs` and `Apps/ModuleCloser.cs` in the
 > Service Studio MCP server. `openModule` and `closeModule` were verified live on 2026-11-18:
 > an opening held by Studio's dialogs, a second call joining the same opening, an
 > `environment` Studio isn't logged in to, and closes where Studio asked the developer to save.
+> `omlClone`, and what `closeModule` says about a clone, `uploaded` and `closing`, were
+> written from the server source.
 
 ## Which tools your Service Studio has
 
@@ -23,6 +26,9 @@ Use the tool names the server advertises in its tool list.
 
 The server's own instructions say the same: where guidance says `listApps` for the
 open modules, call `listOpenModules`.
+
+`omlClone` comes with contract 5. Without it, ask the user to clone the module in Service
+Studio.
 
 **Reference rows**: on a contract 1 build, `listOpenModules` and `listApps` can also return rows
 with `isReference: true`. They are other modules Service Studio has loaded, not the open module's
@@ -172,6 +178,35 @@ developer off the tab and window they are on. The developer sees a notification 
 - An opening that ended without any call returning it is forgotten after two minutes. A
   later `openModule` of that module starts a new opening.
 
+## `omlClone`
+
+```jsonc
+{ "input": { "eSpaceName": "<tabId>" }, "sessionToken": "<token>" }
+// → { "cloned": true, "message": "…", "module": { /* a listOpenModules row */ }, "inNewWindow": true }
+```
+
+**Clone a module only when the user asks for a copy.** `eSpaceName` names the open module to
+copy, chosen as above. Studio clones it into a new module named `CloneOf<name>`, opened in a
+new tab of the original's window. Nothing is saved or published. The developer sees a
+notification, as for `openModule`, that your `clientName` cloned the module.
+
+**Every call creates a new module**, even when a clone with that name is open already, so the
+name can match several tabs and fail with `MODULE_AMBIGUOUS`. **Pass the returned
+`module.tabId` as `eSpaceName`** for everything you do with the clone.
+
+| Result | Meaning | Next step |
+|---|---|---|
+| `cloned: true` | Studio created the clone and opened it. `module` is the clone's row. When a later step failed, `message` says so, and the clone is still open. | Pass `module.tabId` as `eSpaceName`. **Tell the user you cloned it.** |
+| `cloned: false` | Nothing was cloned and `module` is absent. `message` says why: the module is protected, Studio is busy, the module is no longer open, or the clone failed. | Tell the user. A protected module has to be cloned by the developer in Service Studio. When Studio is busy, ask the user to close any open dialog, then try again. Otherwise don't retry unless they ask. |
+
+- A Studio window holds 12 tabs. Past that, Studio opens the clone in another window, or in a
+  new window, which comes to the front, and then `inNewWindow` is true. The field is absent
+  otherwise.
+- Errors: `MODULE_NOT_LOADED` when `eSpaceName` matches no open module, `MODULE_AMBIGUOUS` when
+  several match.
+- Close the clone with `closeModule` once you are done with it. Tell the user first what
+  *Don't Save* does to a clone (below).
+
 ## `closeModule`
 
 ```jsonc
@@ -181,18 +216,21 @@ developer off the tab and window they are on. The developer sees a notification 
 
 **Close the modules you opened** once you are done with them, and before opening more in a
 long task, because a window holds 12 tabs. **Never close a module the user opened.**
-`closeModule` refuses any tab that this session token didn't open with `openModule`,
-including one another agent opened.
+`closeModule` refuses any tab that this session token didn't open with `openModule` or
+create with `omlClone`, including one another agent opened.
 
 **Tell the user before you call it when the module has unsaved changes**, such as changes you
 merged with `omlMerge`. Studio then brings the module's tab forward and asks the developer
-to *Save*, *Don't Save* or *Keep Open*.
+to *Save*, *Don't Save* or *Keep Open*. For a module that was never saved or uploaded, such as
+a clone, Studio may offer *Upload* instead of *Save*. **Before you close a clone, also tell
+the user** that *Don't Save* on a clone that was never saved or uploaded deletes it, with
+the changes you merged.
 
 | `status` | Meaning | Next step |
 |---|---|---|
-| `closed` | Studio closed the tab. `changes` is `saved` or `discarded` when the developer was asked: `saved` means saved to a local file, not published; `discarded` means the unsaved changes are gone, including the ones you merged. `emptyWindow` is `closed` or `leftOpen` when the tab was its window's last. | Report it. |
-| `closing` | The developer hasn't answered yet. | Call `closeModule` again with the **same `eSpaceName`**. It finds the same close even after the tab has gone. |
-| `notClosed` | Studio didn't close it. `message` says why and what to do. | Follow the message. If the developer chose *Keep Open*, don't call it again unless the user asks. |
+| `closed` | Studio closed the tab. `changes` is `saved`, `uploaded` or `discarded` when the developer was asked: `saved` means saved to a local file and `uploaded` uploaded to the server, neither published; `discarded` means the unsaved changes are gone, including the ones you merged, and for a clone that was never saved or uploaded, the whole module. `emptyWindow` is `closed` or `leftOpen` when the tab was its window's last. | Report it. |
+| `closing` | Studio hasn't finished closing it. `message` says what it is waiting for: the developer to answer a dialog on the tab, or Studio, which may be saving or uploading the module. | When `message` says a dialog is waiting, tell the user to answer it in Service Studio. Call `closeModule` again with the **same `eSpaceName`**. It finds the same close even after the tab has gone. |
+| `notClosed` | Studio didn't close it. `message` says why and what to do. | Follow the message. If the developer chose *Keep Open*, or saving or uploading failed, don't call it again unless the user asks. |
 
 `closeModule` returns `notClosed` without asking anyone, in this order, when:
 

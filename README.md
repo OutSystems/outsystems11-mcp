@@ -28,11 +28,11 @@ Years of logic, entities, and integrations shouldn't sit frozen in the platform.
 | Capability | Status | What it covers |
 | --- | --- | --- |
 | **Read** | **Generally Available (GA)** | Every read tool — `getDataModel`, `getScreen`, `getServerAction`, `runQuery`, `getValidationMessages`, `listOpenModules`, `searchApps`, … |
-| **Write** | **Beta** | Mutating `applyModelApiCode` lambdas (new or changed entities, screens, actions, …), plus `omlMerge`, `omlReset`, `omlRefreshReferences` and `omlPublish`. |
+| **Write** | **Beta** | Mutating `applyModelApiCode` lambdas (new or changed entities, screens, actions, …), plus `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish` and `omlClone`. |
 
 The write capabilities above are Beta Features. OutSystems provides Beta Features to collect customer feedback on non-final capabilities. A Beta Feature can change significantly, including through breaking changes, or OutSystems can discontinue it. For the terms that apply, refer to the [OutSystems Beta Features Agreement](https://www.outsystems.com/legal/beta-features-agreement).
 
-Beta write capabilities are fully usable, but their behavior may still change between Service Studio releases. By default, every write is staged and reviewed through Service Studio's interactive Compare-and-Merge window before anything is accepted into your module.
+Beta write capabilities are fully usable, but their behavior may still change between Service Studio releases. By default, every change to your module is staged and reviewed through Service Studio's interactive Compare-and-Merge window before anything is accepted into it. `omlClone` leaves your module as it is: it opens the copy as a new module that isn't saved or published.
 
 ## What you can do
 

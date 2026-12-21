@@ -174,9 +174,10 @@ Two expression-language points that bite here:
   — instantiate the chart block and bind `DataPointList` with an
   `ExpressionDefinition.Parse("GetX.List mapTo { Value: Count, Label: Label }")` (chart field ← aggregate **alias**)
   **Do NOT use `new ExpressionDefinition.TypeConversion(...)` — it compiles but hard-crashes the sidecar (verified 2026-07-28); `Parse(... mapTo ...)` is the working path over MCP.**
-- **If `OutSystemsCharts` is NOT referenced**, you're stuck — `AddDependency` can't pull it
-  in over MCP. Either ask the user to add it in Service Studio (Manage Dependencies) first,
-  **or** render a CSS "chart" with no dependency: a `List` over a grouped aggregate, each
+- **If `OutSystemsCharts` is NOT referenced**, `AddDependency` inside `applyModelApiCode` can't
+  pull it in. Add it with `addDependency` first (SKILL.md § 3.3, outside an edit session), or
+  ask the user to add it in Service Studio (Manage Dependencies) on a server older than
+  contract 4, **or** render a CSS "chart" with no dependency: a `List` over a grouped aggregate, each
   row = a label + value + a track/bar pair with the data-bound width from §4. This is fully
   native and needs only `IContainer` / `IExpression` / `IList`.
 

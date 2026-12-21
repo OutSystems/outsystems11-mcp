@@ -10,9 +10,9 @@ started it fails with `ConnectionRefused`. **Tool names are camelCase, with no
 Tools fall into four buckets:
 
 - **Native host tools** that act on the live Service Studio session directly:
-  `createSessionToken`, `listOpenModules`, `searchApps`, `openModule`,
+  `createSessionToken`, `listOpenModules`, `searchApps`, `openModule`, `omlClone`,
   `closeModule`, and the host-only `startOmlEditSession` / `endOmlEditSession` /
-  `omlReset` / `omlMerge` / `omlRefreshReferences` / `omlPublish`.
+  `omlReset` / `omlMerge` / `refreshReferences` / `omlPublish`.
 - **Sidecar-backed read tools** — `getDataModel`, `getScreen`, `runQuery`,
   `getValidationMessages`, … Each one reads the edit session's working copy when one is
   open, and otherwise a snapshot of the open module at
@@ -47,8 +47,7 @@ Verified live against Service Studio 11 on 2026-09-30.
    session requests a new one.
 2. **Every other tool takes `sessionToken` as a top-level argument** (the schema also
    tags it `x-mcp-header: SessionToken`). A call with no token, or a token this
-   server didn't issue, is rejected. **Send it on every call**, including
-   `omlPublish`, `omlRefreshReferences` and `getRoleExceptions` — their schemas don't declare it, but send it anyway: `getRoleExceptions` rejects a call without it ("This tool requires a valid session token", verified 2026-10-01).
+   server didn't issue, is rejected. **Send it on every call.**
 3. **Every tool except `listOpenModules` wraps its own arguments in `input`:**
 
 ```jsonc
@@ -110,7 +109,7 @@ field must be present or the MCP call fails to deserialize. **Always pass
 `"Never"`.**
 
 The name-list tools (`get…Names`), `listOpenModules`, `searchApps`, `openModule`,
-`closeModule`, `runQuery`, `getValidationMessages`, `omlReset`, and `omlMerge` take
+`omlClone`, `closeModule`, `runQuery`, `getValidationMessages`, `omlReset`, and `omlMerge` take
 **no** `includeJson`.
 
 ## Write tool — `applyModelApiCode`
@@ -132,6 +131,11 @@ allocates (earlier releases appended the save to your lambda). See
   `OutSystems.Model.UI.Mobile` and dedup-merges your additions; the sidecar also
   pre-imports `System`, `System.Linq` and the core Model API namespaces. See
   [`../SKILL.md`](../SKILL.md) § 4 and § 1.1 (sandbox).
+
+**Cap:** after 20 saves without a merge that returns `merged: true` (the limit is a Service Studio
+setting; the error names it), the call fails with `UNMERGED_ADVANCE_CAP_REACHED` before your code
+runs. Merge, then carry on: the count resets on `merged: true` or when the session ends. See
+[`../SKILL.md`](../SKILL.md) § 3.
 
 **Response:**
 
@@ -292,7 +296,8 @@ namespaces define an `IExternalSite`).
 | `listOpenModules` | only `sessionToken` | `{ modules: [{ key, tabId, isSelected, name, kind:"eSpace", version, description, isOpen, moduleType }] }` — one row per open tab. `key` is the module's own key, stable across reopens; `tabId` names the tab; `isSelected` marks the tab in front of its window. `moduleType` ∈ `Reactive`, `Mobile`, `Traditional`, `ReactiveLibrary`, `MobileLibrary`, `TraditionalLibrary`, `Service`, `Unknown` (see [`../SKILL.md`](../SKILL.md) § 4.1). **Early contract 1 builds call it `listApps`** and return the rows under `apps` |
 | `searchApps` | optional `input: { search?, application?, moduleType?, environment? }` | `{ environment, apps: [{ key?, name?, modules: [{ key, name, moduleType, lastChangedBy?, lastChangedAt?, isOpen, tabIds? }] }], hasMore, message }` — the modules of the environment Studio is logged in to, open or not, grouped by application. At most 50 modules, as whole applications; `hasMore` + `message` name what was left out. Narrow, don't page. `ENVIRONMENT_REQUIRED` when Studio's windows are logged in to several environments and no `environment` was passed: ask the user which one. `NOT_LOGGED_IN` / `SERVER_REQUEST_FAILED` on other failures ([`module-discovery.md`](module-discovery.md)) |
 | `openModule` | `input: { moduleKey, environment?, waitSeconds? }` (no `eSpaceName`) | `{ status: "opened"\|"alreadyOpen"\|"opening"\|"notOpened", message, module?, inNewWindow? }` — opens a module `searchApps` lists, by its key, in a new tab without moving the developer. Pass the `environment` you passed to `searchApps`, if any; without it, several logged-in environments fail with `ENVIRONMENT_REQUIRED`. `module` is the tab's `listOpenModules` row: pass `module.tabId` as `eSpaceName`. On `opening`, call again with the same `moduleKey` and `environment`. Only for a module the user's request names ([`module-discovery.md`](module-discovery.md)) |
-| `closeModule` | `input: { eSpaceName, closeEmptyWindow?, waitSeconds? }` | `{ status: "closed"\|"closing"\|"notClosed", message, changes?: "saved"\|"discarded", emptyWindow?: "closed"\|"leftOpen" }` — closes a tab this session opened with `openModule`; refuses any other. Unsaved changes make Studio ask the developer; on `closing`, call again with the same `eSpaceName`. Pass `closeEmptyWindow` only with the user's answer, after it asked ([`module-discovery.md`](module-discovery.md)) |
+| `omlClone` | `input: { eSpaceName }` | `{ cloned:bool, message, module?, inNewWindow? }` — clones an open module into a new module named `CloneOf<name>`, in a new tab; nothing is saved or published. `module` is the clone's `listOpenModules` row: pass `module.tabId` as `eSpaceName`, since every clone of a module gets the same name. `cloned: false` with no `module` when nothing was cloned, such as for a protected module, which the developer has to clone in Service Studio. Contract 5. Only when the user asks for a copy ([`module-discovery.md`](module-discovery.md)) |
+| `closeModule` | `input: { eSpaceName, closeEmptyWindow?, waitSeconds? }` | `{ status: "closed"\|"closing"\|"notClosed", message, changes?: "saved"\|"uploaded"\|"discarded", emptyWindow?: "closed"\|"leftOpen" }` — closes a tab this session opened with `openModule` or created with `omlClone`; refuses any other. Unsaved changes make Studio ask the developer; on `closing`, `message` says what Studio is waiting for: call again with the same `eSpaceName`. Pass `closeEmptyWindow` only with the user's answer, after it asked ([`module-discovery.md`](module-discovery.md)) |
 
 > **`searchModel` was removed** from the MCP host (no cross-element substring
 > search tool exists anymore). Find elements by name via the matching
@@ -303,11 +308,13 @@ namespaces define an `IExternalSite`).
 
 | Tool | Args | Returns |
 |---|---|---|
-| `startOmlEditSession` | `eSpaceName:string` | `{ started:true }` (verified 2026-11-19). Checks out a working copy of the module; required before `applyModelApiCode`. Fails with `An OML edit session is already started for this module. Call endOmlEditSession before starting a new one.` when one is open (see [`../SKILL.md`](../SKILL.md) § 2.1) |
+| `startOmlEditSession` | `eSpaceName:string` | `{ started:true }` (verified 2026-11-19). Checks out a working copy of the module; required before `applyModelApiCode`. Fails with `An OML edit session is already started for this module. Call endOmlEditSession before starting a new one.` when one is open (see [`../SKILL.md`](../SKILL.md) § 2.1). Fails with `MODULE_BUSY` when another operation on the module, such as `addDependency`, is still running after 30 seconds: call it again once that finishes |
 | `endOmlEditSession` | `eSpaceName:string` | `{ ended:true, discardedChanges:bool }` (verified 2026-11-19). Deletes the working copy; `discardedChanges:true` means edits applied after the last merge were thrown away, unrecoverably. Fails with `No OML edit session is started. Call startOmlEditSession first.` when none is open |
 | `omlReset` | `eSpaceName:string` | `{ discardedChanges:bool, eSpaceName:string }` — throws away that module's unmerged chain and ends its edit session; `discardedChanges:false` means there was none and nothing was done (not a failure; an open session stays open). The discarded OML stays on disk, but `omlMerge` refuses it because it is no longer the tracked working copy, so a reset can't be undone. `MODULE_NOT_LOADED` if no open module matches `eSpaceName`, `MODULE_AMBIGUOUS` if several do. The response's `eSpaceName` is the module's name, whichever of `tabId`, `key` or `name` you passed (see [`mcp-session-pointer.md`](mcp-session-pointer.md)) |
-| `omlRefreshReferences` | `eSpaceName:string` (send `sessionToken` too, although the schema omits it) | `{ message, hasErrors:bool, hasWarnings:bool }` — refreshes every reference of the **live** module to its latest version (Manage Dependencies → Refresh All); does not add new dependencies. Call it outside an edit session: with unmerged edits it ends the session like `omlReset` and those edits are lost, and with none the session's working copy keeps the old references (see [`../SKILL.md`](../SKILL.md) § 3.2) |
-| `omlPublish` | `eSpaceName:string` (send `sessionToken` too, although the schema omits it) | 1-Click Publish of the live module, waits for the result → `{ published:bool, status:"success"|…, reason:string, messages:["Uploading","Compiling","Deploying","Done"] }` (verified 2026-10-03, 16 s for a small module). The module must be open in Service Studio, otherwise it fails with "Module 'X' is not open in Service Studio". Needs the user's "allow automatic merge and publish" permission in the MCP Server dialog; while it is withheld it returns at once with `{ published:false, status:"blocked", reason:"Publishing requires a write permission the user has not granted. …", messages:[] }` and publishes nothing (verified 2026-10-03). **Only on explicit user request.** |
+| `refreshReferences` | `eSpaceName:string`, optional `producers:string[]` | `{ message, hasErrors:bool, hasWarnings:bool, unmatchedProducers?:string[] }` — without `producers`, refreshes every reference of the **live** module to its latest version (Manage Dependencies → Refresh All) and removes references to modules that no longer exist; with it, refreshes only the references to those producers and removes nothing, and `unmatchedProducers` lists the names that match no reference (names match ignoring case; an empty list fails with `INVALID_ARGUMENT`). When the references cannot be read from the server, `message` says the refresh failed. Does not add new dependencies. Named `omlRefreshReferences`, without `producers`, on contract 4 and earlier. Call it outside an edit session: with unmerged edits it ends the session like `omlReset` and those edits are lost, and with none the session's working copy keeps the old references (see [`../SKILL.md`](../SKILL.md) § 3.2) |
+| `searchDependencyElements` | `eSpaceName:string`, optional `producer:string` (a key or an exact name), optional `textFilter:string` (the element name contains it, ignoring case) | `{ status:"ok"\|"blocked"\|"failure", message, hasMore:bool, modules:[{ name, key, referencesThisModule:bool, elements:[{ name, key, kind, isReferenced:bool }] }] }` — read-only. The modules the open module can reference, with their public elements. It reads the server and the **live** module, not the edit session, and takes no `includeJson`. At most 200 elements come back: `hasMore:true` means the list was cut short, so narrow it with `producer` or `textFilter`. See [`../SKILL.md`](../SKILL.md) § 3.3 |
+| `addDependency` | `eSpaceName:string`, `producer:string` (a key or an exact name), `elements:string[]` (keys or exact names, at least one) | `{ status:"added"\|"nothingToAdd"\|"blocked"\|"failure", message, added, alreadyReferenced, notPublic, missing, incompatible, alsoAdded, circularWarning:string, hasErrors:bool, hasWarnings:bool }` (verified 2026-11-30) — adds a reference to the **live** module in one undoable step, with no dialog. Needs the write permission the user grants in the MCP Server dialog (`blocked` until then). Call it outside an edit session: with one open, or with unmerged changes, it fails with `OML_EDIT_SESSION_ALREADY_STARTED`. Elements the added ones depend on (for example a structure used as an input type) are imported with them and listed in `alsoAdded`; elements this kind of module is not allowed to reference are listed in `incompatible`. A name that no public element has fails with `INVALID_ARGUMENT` and adds nothing. See [`../SKILL.md`](../SKILL.md) § 3.3 |
+| `omlPublish` | `eSpaceName:string` | 1-Click Publish of the live module, waits for the result → `{ published:bool, status:"success"|…, reason:string, messages:["Uploading","Compiling","Deploying","Done"] }` (verified 2026-10-03, 16 s for a small module). The module must be open in Service Studio, otherwise it fails with "Module 'X' is not open in Service Studio". Needs the user's "allow automatic merge and publish" permission in the MCP Server dialog; while it is withheld it returns at once with `{ published:false, status:"blocked", reason:"Publishing requires a write permission the user has not granted. …", messages:[] }` and publishes nothing (verified 2026-10-03). **Only on explicit user request.** |
 | `omlMerge` | `eSpaceName:string`, `mutatedOmlPath:string` | `{ merged:bool, message:string }` — merges the supplied OML into the named module and blocks until that resolves. It **doesn't end the edit session or reset its working copy**: later applies build on it and are merged the same way. Always check `merged` to verify the merge completed; on `true` the change is already in the module, except a secret site property's default (see [`../SKILL.md`](../SKILL.md) § 3.1), so don't re-call with the same path. Pass the `mutatedOmlPath` returned by the last successful `applyModelApiCode`; it's the default closing step (see [`mcp-session-pointer.md`](mcp-session-pointer.md)). When the user reviews the merge, Studio brings the module's tab to the front so the Compare-and-Merge window shows |
 
 > **The merge mode is the user's, not yours.** Whether `omlMerge` opens the

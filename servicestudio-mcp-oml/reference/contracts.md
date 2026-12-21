@@ -22,21 +22,42 @@ Install it only if the user agrees. It loads in the next new session.
   description says the same: `This server speaks MCP contract <N>.`, then the skill pointer. On
   contract 1 it says neither.
 
-## Contracts 5, 4 and 3
+## Contract 5
 
-Releases from the first one that reports contract 3 until the first one that reports contract 6.
+Releases from the first one that reports contract 5 until the first one that reports contract 6.
 Service Studio 11.55.102 is the first release that reports contract 5.
 They work as this skill describes, except that they don't check the C# subset in
 [`SKILL.md`](../SKILL.md) § 1.1, so `for` loops, local functions, `try`/`catch` and the rest compile
 there. Code written for the subset runs unchanged on them, so write it that way on every release.
 
-Contract 3 and 4 servers also lack tools that later contracts added, so check the live tool list
-before relying on one.
+## Contract 4
+
+Releases from the first one that reports contract 4 until the first one that reports contract 5.
+Everything in [Contract 5](#contract-5) applies to these builds too, and so do these differences:
+
+- There is no `omlClone`. When the user asks for a copy of a module, ask them to clone it in
+  Service Studio.
+- `closeModule` has no `changes: "uploaded"`.
+- The refresh tool is named `omlRefreshReferences`, not `refreshReferences`. It takes only
+  `eSpaceName`, with no `producers`: it always refreshes every reference of the module and removes
+  the references to modules that no longer exist.
+- `omlPublish`, `omlRefreshReferences` and `getRoleExceptions` don't declare `sessionToken` in
+  their schemas. Send it to them anyway: each rejects a call without it.
+
+## Contract 3
+
+Releases from the first one that reports contract 3 until the first one that reports contract 4.
+Everything in [Contract 4](#contract-4) applies to these builds too, and so does this difference:
+
+- **No `searchDependencyElements` or `addDependency`.** A module can't get a new dependency
+  over MCP: ask the user to add it in Service Studio (Manage Dependencies), then carry on.
+  `omlRefreshReferences` only refreshes the references the module already has
+  ([`SKILL.md`](../SKILL.md) § 8).
 
 ## Contract 2
 
 Releases from 11.55.99 until the first one that reports contract 3. Everything in
-[Contracts 5, 4 and 3](#contracts-5-4-and-3) applies to these builds too, and so do these differences
+[Contract 3](#contract-3) applies to these builds too, and so do these differences
 for secret site properties:
 
 - Reads return the default value of a site property marked as Secret. Never read it out, print it

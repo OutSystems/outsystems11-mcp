@@ -175,7 +175,7 @@ The reset can't be undone. Call 1's `-out.oml` stays on disk, but `omlMerge` ref
 
 See [`04-oml-reset.md`](04-oml-reset.md) for a fuller walkthrough of the drop-and-restart scenario.
 
-**Refresh references outside an edit session.** With unmerged edits, `omlRefreshReferences` ends the session like a reset, and those edits are lost. With none, the session stays open on a working copy that lacks the refreshed references. Refresh before `startOmlEditSession`, or merge and end the session first ([`../SKILL.md`](../SKILL.md) § 3.2).
+**Refresh references outside an edit session.** With unmerged edits, `refreshReferences` ends the session like a reset, and those edits are lost. With none, the session stays open on a working copy that lacks the refreshed references. Refresh before `startOmlEditSession`, or merge and end the session first ([`../SKILL.md`](../SKILL.md) § 3.2).
 
 ---
 

@@ -11,7 +11,8 @@ eSpace => {
     // AddDependency / RefreshDependency are NOT supported via MCP: both throw "The event
     // IModelServices.ResolveModuleSignature must be set first", even for already-referenced elements.
     // Resolve referenced elements through eSpace.References instead. The module must already
-    // depend on OutSystemsCharts (add it in Service Studio > Manage Dependencies first).
+    // depend on OutSystemsCharts (add it first with addDependency, SKILL.md § 3.3, outside an edit session;
+    // on a server older than contract 4, in Service Studio > Manage Dependencies).
     // See SKILL.md § 8 (Known gaps).
 
     // System User entity (already resident).

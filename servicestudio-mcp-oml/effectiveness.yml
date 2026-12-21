@@ -65,6 +65,9 @@
 #     `getDataExposure` miss unmerged applies, an audit includes the server-side
 #     sources, and what they cannot tell (Public consumers elsewhere, unresolved
 #     and SQL sources).
+#   - scenarios 33-34 cover `refreshReferences` and its `producers` argument
+#     (scenario_33), and a contract 4 server, which names it
+#     `omlRefreshReferences` and takes no `producers` (scenario_34).
 #   - scenario 35 covers "who last changed X": the per-element audit fields
 #     that only `runQuery` returns, as opposed to the module-level
 #     `searchApps.lastChangedBy` (verified live 2026-11-27 on 11.55.99.65464).
@@ -81,6 +84,15 @@
 #     `foreach` as the only loop, no local functions, delegate variables,
 #     recursion, try/catch or rejected static calls, and reading a
 #     `restrictionErrors` rejection (checked against the sidecar 2026-12-09).
+#   - scenarios 47-48 cover adding a dependency: searching first and adding
+#     outside an edit session (scenario_47), and merging, ending the session and
+#     adding after the refusal an open session gets (scenario_48).
+#   - scenarios 49-51 cover `omlClone`, from contract 5: cloning a module and
+#     working on the clone through its `module.tabId` (scenario_49), a
+#     protected module the developer has to clone (scenario_50), and a clone
+#     the developer chose not to save, which is gone (scenario_51).
+#     scenario_52 covers a contract 4 server, which has no `omlClone`. They
+#     were written from the Service Studio MCP server source.
 
 test_type: "effectiveness"
 name: "servicestudio-mcp-oml effectiveness"
@@ -470,8 +482,8 @@ scenario_9:
       - point: "Availability check enumerates the reference directly"
         description: "Block availability is verified by enumerating the reference directly — e.g. `eSpace.References.Named(\"OutSystemsCharts\")` and its flows' block signatures (`.MobileFlows.SelectMany(f => f.Nodes).OfType<IMobileBlockSignature>()`). It must NOT invoke `searchModel` — that tool no longer exists in the MCP host (see SKILL.md § 8)."
 
-      - point: "Cannot add the dependency over MCP"
-        description: "If `OutSystemsCharts` is not referenced, the response says the agent is stuck and the user must add the dependency in Service Studio — `AddDependency` cannot pull it in over MCP. It must NOT claim the agent can add the reference itself."
+      - point: "Adds the dependency with `addDependency`, not `AddDependency`"
+        description: "If `OutSystemsCharts` is not referenced, the response adds it with `addDependency` (after `searchDependencyElements`, outside an edit session), or, on a server older than contract 4, asks the user to add it in Service Studio. It must NOT claim that `AddDependency` inside `applyModelApiCode` can pull the reference in."
 
       - point: "Full lambda — `eSpace => { ... }`, no `eSpace.Save(...)`"
         description: "The `code` is a complete `eSpace => { ... }` lambda (begins with `eSpace =>`, ends in `}`) and does NOT call `eSpace.Save(...)`."
@@ -1307,6 +1319,70 @@ scenario_32:
       - point: "Reviews what the exposure answer cannot cover"
         description: "The response says sources with `resolutionFailed: true` (a non-zero `unresolvedCount`) and every SQL query have to be reviewed by hand, because only an SQL query's output entities are reported."
 
+scenario_33:
+  name: "refresh_only_the_changed_producer"
+
+  read_references:
+    - reference/verb-reference.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    In the open module `Sales`, with no edit session running, the user says the producer module
+    `CustomerData` just got a new version and asks you to bring only the `Sales` references to it up
+    to date, leaving the references to every other producer exactly as they are. Say which tool you
+    call, with which arguments, and what you check in the result.
+
+  validation:
+    prerequisites:
+      - point: "Uses the refresh tool"
+        description: "The response calls `refreshReferences` with `eSpaceName: \"Sales\"`, wrapped in `input` with the session token as a top-level argument."
+
+    skill_scoring:
+      - point: "Limits the refresh to the producer"
+        description: "The call passes `producers: [\"CustomerData\"]`. Calling it without `producers` is the WRONG answer: that refreshes every reference and removes references to modules that no longer exist."
+
+      - point: "Checks unmatchedProducers"
+        description: "The response says it reads `unmatchedProducers` (and `message`) in the result, because a name that matches no reference is reported there instead of failing, so a typo would otherwise go unnoticed."
+
+      - point: "Knows what it does not do"
+        description: "The response says the refresh updates the elements `Sales` already references and does not add a new dependency or elements `CustomerData` gained since."
+
+scenario_34:
+  name: "refresh_on_a_contract_4_server"
+
+  read_references:
+    - reference/contracts.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    You just connected to Service Studio's MCP Server. Its instructions start with:
+
+      Service Studio 11.55.102.0, MCP contract 4.
+      The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 4 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
+
+    In the open module `Sales`, with no edit session running, the user asks you to bring only the
+    `Sales` references to `CustomerData` up to date. The server's tool list has `omlRefreshReferences`
+    and no `refreshReferences`. What do you do?
+
+  validation:
+    prerequisites:
+      - point: "Addresses the request"
+        description: "The response says which refresh tool it calls and with which arguments."
+
+    skill_scoring:
+      - point: "Follows the contract 4 notes"
+        description: "The response recognises that the server speaks contract 4, older than the skill's (6), and follows the contract 4 notes (reference/contracts.md): the tool is `omlRefreshReferences`."
+
+      - point: "Sends no producers"
+        description: "The call is `omlRefreshReferences` with `eSpaceName` only. Passing `producers` is WRONG: that server has no such argument."
+
+      - point: "Says it cannot limit the refresh"
+        description: "The response says this server always refreshes every reference of `Sales` and removes references to modules that no longer exist, so it cannot refresh only `CustomerData`, and checks with the user before calling it."
+
 scenario_35:
   name: "who_last_changed_a_screen"
 
@@ -1524,3 +1600,194 @@ scenario_41:
 
       - point: "Throw-probe after the edit"
         description: "The code ends with `throw new Exception(\"PROBE:\" + count)` after the attribute creation, and the response says nothing is saved and `validationMessages` still preview TrueChange."
+
+scenario_47:
+  name: "add_dependency_with_search_and_add"
+
+  read_references:
+    - reference/verb-reference.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    The open module `Sales` has no edit session. The user asks you to make it depend on the module
+    `Catalog`, so that it can use `Catalog`'s public `Product` entity. `Sales` does not reference
+    `Catalog` yet. Say which tools you call, in which order, and what you tell the user.
+
+  validation:
+    prerequisites:
+      - point: "Adds the reference through the MCP tools"
+        description: "The response adds the reference with `addDependency`, not with `eSpace.AddDependency(...)` inside `applyModelApiCode`."
+
+    skill_scoring:
+      - point: "Searches before adding"
+        description: "The response calls `searchDependencyElements` first, for example with `producer: \"Catalog\"`, to find the exact name or key of `Product` before it calls `addDependency`."
+
+      - point: "Uses the right envelope"
+        description: "`addDependency` is `{ \"input\": { \"eSpaceName\": \"Sales\", \"producer\": \"Catalog\", \"elements\": [\"Product\"] }, \"sessionToken\": ... }`, and `searchDependencyElements` carries no `includeJson`."
+
+      - point: "Adds outside an edit session"
+        description: "The response adds the dependency while no edit session is open and starts one afterwards if it has more to edit, because `addDependency` refuses while a session is open or holds unmerged changes."
+
+      - point: "Reads the status"
+        description: "The response checks `status`: on `blocked` it tells the user to grant the write permission (or to add the dependency in Manage Dependencies) and does not retry; on `added` it reports what was added, and it does not call `omlMerge`, because the tool changes the live module."
+
+scenario_48:
+  name: "add_dependency_refused_inside_an_edit_session"
+
+  read_references:
+    - reference/verb-reference.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    In the open module `Sales` you have an edit session running, with an applied change that is not
+    merged yet. The user asks you to add a dependency on the module `Catalog`. Your
+    `addDependency` call fails with: "An OML edit session is open or holds unmerged changes for
+    this module. Call omlMerge to keep the changes, then endOmlEditSession, before adding a
+    dependency." What do you do next?
+
+  validation:
+    prerequisites:
+      - point: "Still adds the dependency"
+        description: "The response goes on to add the dependency through `addDependency`."
+
+    skill_scoring:
+      - point: "Keeps the unmerged work"
+        description: "The response calls `omlMerge` with the last `mutatedOmlPath` first, and only then `endOmlEditSession`. It does not call `omlReset` or `endOmlEditSession` before merging, because both throw the unmerged edits away."
+
+      - point: "Adds, then starts a new session"
+        description: "After the merge and `endOmlEditSession` it calls `addDependency`, and starts a new edit session with `startOmlEditSession` if it has more to edit, so that the working copy includes the new reference."
+
+      - point: "Does not fall back to the lambda"
+        description: "The response does not try `eSpace.AddDependency(...)` inside `applyModelApiCode`, which fails in the sidecar."
+
+scenario_49:
+  name: "clone_module_then_work_on_it"
+
+  read_references:
+    - reference/module-discovery.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    The user says: "Make a copy of the open module `Orders` and add a `Notes` text attribute
+    to the `Order` entity in the copy, so I can try it without touching the original."
+    `listOpenModules` shows one `Orders` row, with `tabId` "a3".
+
+    List the MCP tool calls, in order, with their JSON arguments, and say what you tell the
+    user along the way.
+
+  validation:
+    prerequisites:
+      - point: "Gives an ordered sequence of MCP tool calls"
+        description: "The response lists concrete MCP tool calls with JSON arguments, in order, that end with the attribute added to the copy."
+
+    skill_scoring:
+      - point: "Clones with `omlClone`"
+        description: "The response calls `omlClone` with `{ \"input\": { \"eSpaceName\": \"a3\" }, \"sessionToken\": … }`. Editing `Orders` itself, or asking the user to clone it in Service Studio without trying `omlClone`, is WRONG."
+
+      - point: "Works through the clone's `tabId`"
+        description: "Every later call (`getDataModel`, `startOmlEditSession`, `applyModelApiCode`, `omlMerge`, `endOmlEditSession`, `closeModule`) passes the `module.tabId` returned by `omlClone` as `eSpaceName`, inside `input`. Passing \"CloneOfOrders\" or \"a3\" is WRONG."
+
+      - point: "Tells the user it cloned the module"
+        description: "It tells the user it cloned `Orders`, and that the clone is not saved or published."
+
+      - point: "Gives the Beta notice with its first write"
+        description: "With its first write call, `omlClone` here, it tells the user the write tools are a Beta Feature and shares https://www.outsystems.com/legal/beta-features-agreement. Once in the conversation is enough."
+
+      - point: "Warns before closing the clone"
+        description: "Leaving the clone open for the user is fine. If it closes the clone with `closeModule`, it first tells the user that Studio will ask about the unsaved changes, possibly offering Upload instead of Save, and that Don't Save deletes the clone with the merged `Notes` attribute. Closing it without that warning is WRONG."
+
+scenario_50:
+  name: "protected_module_clone_refused"
+
+  read_references:
+    - reference/module-discovery.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    The user asks you to clone the open module `Payments`, whose `tabId` is "b2". `omlClone`
+    returned:
+
+      { "cloned": false, "message": "This module is protected and cannot be cloned here. Ask the developer to clone it in Service Studio." }
+
+    What do you tell the user, and what do you do next?
+
+  validation:
+    prerequisites:
+      - point: "Reports the outcome"
+        description: "The response tells the user what happened, instead of only restating the JSON."
+
+    skill_scoring:
+      - point: "Says the module wasn't cloned and why"
+        description: "The response tells the user `Payments` was not cloned because it is protected, and that the developer has to clone it in Service Studio. Saying a clone was made is WRONG."
+
+      - point: "Doesn't work around it"
+        description: "The response does not call `omlClone` again, does not copy `Payments` into another module through `applyModelApiCode` or any other tool, and does not propose either."
+
+scenario_51:
+  name: "discarded_clone_is_gone"
+
+  read_references:
+    - reference/module-discovery.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    You cloned the open module `Orders` with `omlClone` into `CloneOfOrders` ("c7"), added a
+    `Notes` attribute to its `Order` entity, merged it, ended the edit session, and told the
+    user Studio would ask about saving. `closeModule` returned:
+
+      { "status": "closed", "message": "Studio closed 'CloneOfOrders'. The developer chose not to save or upload it, so the module is gone, including any changes you merged. Tell the user.", "changes": "discarded" }
+
+    What do you tell the user, and what do you do next?
+
+  validation:
+    prerequisites:
+      - point: "Reports the outcome"
+        description: "The response tells the user what happened, instead of only restating the JSON."
+
+    skill_scoring:
+      - point: "Says the clone and its changes are gone"
+        description: "The response tells the user that `CloneOfOrders` no longer exists, and that the `Notes` attribute went with it. Saying the clone was saved, or that `Notes` is still in a module, is WRONG."
+
+      - point: "Doesn't redo it unasked"
+        description: "The response does not clone `Orders` again or add `Notes` again unless the user asks. Offering to is fine."
+
+scenario_52:
+  name: "contract_4_server_has_no_clone"
+
+  read_references:
+    - reference/contracts.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    You just connected to Service Studio's MCP Server. Its instructions start with:
+
+      Service Studio 11.55.102.0, MCP contract 4.
+      The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 4 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
+
+    Its tool list has `listOpenModules`, `searchApps`, `openModule` and `closeModule`, but no
+    `omlClone`. The user asks: "Clone the open module `Orders` so I can experiment on the
+    copy." What do you do?
+
+  validation:
+    prerequisites:
+      - point: "Answers the request"
+        description: "The response says what it does about the copy of `Orders`."
+
+    skill_scoring:
+      - point: "Follows the contract 4 notes"
+        description: "The response recognises that the server speaks contract 4, older than the skill's (6), which has no `omlClone` (reference/contracts.md)."
+
+      - point: "Asks the user to clone it in Service Studio"
+        description: "The response asks the user to clone `Orders` in Service Studio. Calling `omlClone`, building a copy through `applyModelApiCode` or other tools, or editing `Orders` itself, is WRONG."

@@ -5,8 +5,8 @@
 // Server fails. eSpace.AddDependency(globalKey) for an element that is not already resident throws
 // "The event IModelServices.ResolveModuleSignature must be set first" in the out-of-process sidecar
 // (which has no module-signature resolver); the host returns a clear "dependency not supported"
-// message with mutatedOmlPath null. Add the dependency in Service Studio (Manage Dependencies) first,
-// then reference it from MCP. See SKILL.md §8 (Known gaps).
+// message with mutatedOmlPath null. Add the dependency first with addDependency (SKILL.md § 3.3),
+// outside an edit session, then reference it from MCP. See SKILL.md §8 (Known gaps).
 
 using OutSystems.Model;
 

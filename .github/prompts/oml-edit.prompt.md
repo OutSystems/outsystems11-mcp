@@ -28,7 +28,9 @@ Do this for the request below:
    module that isn't open, find it with `searchApps` and open it with `openModule`
    (on `ENVIRONMENT_REQUIRED`, ask the user which environment and pass it as
    `environment` to both); close it with `closeModule` when done. Early contract 1 builds (`listApps`) can't open modules:
-   ask the user.
+   ask the user. If the user asks for a copy, clone it with `omlClone` and use the returned
+   `module.tabId`, since every clone is named `CloneOf<name>`; tell the user, and before
+   closing it, say that Don't Save deletes a clone that was never saved or uploaded.
 1. **Read first.** Call `getDataModel` (and any relevant `get*` read tool, e.g.
    `getServerAction`, `getScreen` with `objectName`) with
    `input: { eSpaceName, includeJson: "Never" }` (not `getObjectByCompoundKey`, `getReferrers` or `getDataExposure`: they take none) and pattern-match the output
