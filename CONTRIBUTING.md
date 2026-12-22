@@ -244,19 +244,21 @@ tests. Two workflows release:
   branch. With `publish` off it only builds and checks; the zip and package are kept as the run's
   artifact.
 
-They need three secrets, each kept in a GitHub environment whose deployment rule lets only the
+They need two secrets of their own, each kept in a GitHub environment whose deployment rule lets only the
 right ref use it, so no branch can reach them. A repository admin creates both environments:
 
-| Environment     | Deployment rule | Secrets                                          |
-|-----------------|-----------------|--------------------------------------------------|
-| `skill-tag`     | `main` only     | `SKILL_TAG_TOKEN`                                |
-| `skill-release` | `v*.*.*` tags   | `SKILL_PUBLIC_RELEASE_TOKEN`, `SKILL_FEED_TOKEN` |
+| Environment     | Deployment rule | Secrets                      |
+|-----------------|-----------------|------------------------------|
+| `skill-tag`     | `main` only     | `SKILL_TAG_TOKEN`            |
+| `skill-release` | `v*.*.*` tags   | `SKILL_PUBLIC_RELEASE_TOKEN` |
 
 `SKILL_TAG_TOKEN` creates tags here (the default token can't, as its tags start no workflow); its
 owner must be allowed past the rules that protect tags in this repository.
 `SKILL_PUBLIC_RELEASE_TOKEN` creates the tag and the Release on `OutSystems/outsystems11-mcp`, and
-its owner must be allowed past the rules that protect tags there too. `SKILL_FEED_TOKEN` pushes to
-and reads the feed.
+its owner must be allowed past the rules that protect tags there too. The feed push uses the
+organization secret `SDLC_AZURE_PAT`, the SDLC team's `rd.sdlc.platform` account, which is a Feed
+Publisher on `ArtifactRepository`; an engineer's own account only has the collaborator role there,
+which can't publish.
 
 Run the tooling's tests with `python -m unittest discover -s release` from the repository root.
 The `build-release.ps1` tests need PowerShell 7.3 or later (`pwsh`): they are skipped when `pwsh` isn't installed, and fail on

@@ -176,9 +176,10 @@ jobs:
           fi
           echo "::notice::The Release already holds this zip."
 
+      # SDLC_AZURE_PAT is the SDLC team's rd.sdlc.platform account, a Feed Publisher on the feed.
       - name: Push the package
         env:
-          FEED_TOKEN: ${{ secrets.SKILL_FEED_TOKEN }}
+          FEED_TOKEN: ${{ secrets.SDLC_AZURE_PAT }}
         run: |
           set -euo pipefail
           dotnet nuget add source "$FEED" --name skill-feed --username az --password "$FEED_TOKEN" --store-password-in-clear-text
@@ -188,7 +189,7 @@ jobs:
       - name: Check both outlets publish the same zip
         env:
           GH_TOKEN: ${{ secrets.SKILL_PUBLIC_RELEASE_TOKEN }}
-          FEED_TOKEN: ${{ secrets.SKILL_FEED_TOKEN }}
+          FEED_TOKEN: ${{ secrets.SDLC_AZURE_PAT }}
         run: |
           set -euo pipefail
           name=$(basename "$ZIP")
