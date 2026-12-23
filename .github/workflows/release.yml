@@ -28,6 +28,8 @@ env:
 jobs:
   # Runs the repository's own code, so it gets no secrets.
   build:
+    # The public copy of this repository runs this workflow too, with no secrets: skip it there.
+    if: github.repository != 'OutSystems/outsystems11-mcp'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.tag.outputs.version }}
@@ -98,7 +100,7 @@ jobs:
   # publishing bytes that differ from what is already out.
   publish:
     needs: build
-    if: github.event_name == 'push' || inputs.publish
+    if: github.repository != 'OutSystems/outsystems11-mcp' && (github.event_name == 'push' || inputs.publish)
     runs-on: ubuntu-latest
     # Holds the publishing secrets. Its deployment rule allows only vX.Y.Z tags, so no branch can use them.
     environment: skill-release

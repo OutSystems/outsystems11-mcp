@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   tag:
-    if: github.ref == 'refs/heads/main'
+    # The public copy of this repository runs this workflow too, with no secrets: skip it there.
+    if: github.repository != 'OutSystems/outsystems11-mcp' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Holds SKILL_TAG_TOKEN. Its deployment rule allows only main, so no other branch can use it.
     environment: skill-tag

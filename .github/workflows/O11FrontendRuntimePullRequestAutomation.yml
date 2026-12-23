@@ -24,7 +24,8 @@ permissions:
 
 jobs:
   resolveReviewers:
-    if: ${{ !github.event.pull_request.draft }}
+    # The public copy of this repository runs this workflow too, with no secrets: skip it there.
+    if: ${{ github.repository != 'OutSystems/outsystems11-mcp' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     outputs:
       reviewers: ${{ steps.fetch.outputs.reviewers }}
@@ -43,7 +44,8 @@ jobs:
 
   slackNotification:
     needs: resolveReviewers
-    if: ${{ always() }}
+    # The public copy of this repository runs this workflow too, with no secrets: skip it there.
+    if: ${{ always() && github.repository != 'OutSystems/outsystems11-mcp' }}
     uses: OutSystems/O11FrontendRuntimeUtils/.github/workflows/O11FrontendRuntimeSlackNotificationTemplate.yml@main
     with:
       pr_url: ${{ github.event.pull_request.html_url }}

@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   require-release-label:
+    # The public copy of this repository runs this workflow too, with no secrets: skip it there.
+    if: github.repository != 'OutSystems/outsystems11-mcp'
     runs-on: ubuntu-latest
     steps:
       - uses: mheap/github-action-required-labels@23e10fde7e062233401931a0eece796cd9bf3177 # v5

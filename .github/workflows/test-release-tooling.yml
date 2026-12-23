@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   test-release-tooling:
+    # The public copy of this repository runs this workflow too, with no secrets: skip it there.
+    if: github.repository != 'OutSystems/outsystems11-mcp'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
