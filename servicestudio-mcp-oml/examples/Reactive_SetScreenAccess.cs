@@ -14,8 +14,9 @@ eSpace => {
     // A NEW screen starts with Registered + EVERY app role in screen.Roles.
     // Role-gate it by removing Registered (and any other role that must not see it).
     var dashboard = mainFlow.CreateScreen("ManagerDashboard");
-    dashboard.HorizontalPosition = 3400;
-    dashboard.VerticalPosition = 700;
+    // A node created in a UI flow starts at one fixed spot, on top of the previous one: place it beside the others.
+    var rightmostNode = mainFlow.Nodes.OfType<OutSystems.Model.IFlowNode>().Where(n => n != dashboard).OrderBy(n => n.HorizontalPosition).LastOrDefault();
+    if (rightmostNode != null) dashboard.ToTheRightOf(rightmostNode);
     dashboard.Roles.Remove(eSpace.RegisteredRole);
     if (!dashboard.Roles.Contains(manager)) dashboard.Roles.Add(manager);
 
@@ -23,7 +24,7 @@ eSpace => {
     // Do NOT use about.AnonymousAccess = true: omlMerge drops it and the live screen stays
     // authenticated-only. Service Studio keeps Registered alongside Anonymous.
     var about = mainFlow.CreateScreen("About");
-    about.HorizontalPosition = 3400;
-    about.VerticalPosition = 2200;
+    rightmostNode = mainFlow.Nodes.OfType<OutSystems.Model.IFlowNode>().Where(n => n != about).OrderBy(n => n.HorizontalPosition).LastOrDefault();
+    if (rightmostNode != null) about.ToTheRightOf(rightmostNode);
     if (!about.Roles.Contains(eSpace.AnonymousRole)) about.Roles.Add(eSpace.AnonymousRole);
 }

@@ -19,7 +19,7 @@ Open this repository as your VS Code workspace and everything below is discovere
 └─ servicestudio-mcp-oml/                        ← the knowledge base
    ├─ SKILL.md
    ├─ reference/*.md      (contract, verbs, patterns, traditional web, …)
-   ├─ examples/*.cs       (86 ready-to-use full lambdas)
+   ├─ examples/*.cs       (ready-to-use full lambdas)
    ├─ docs/*              (Model API signatures + BuiltinFunctions.json)
    └─ integration-examples/*.md
 ```

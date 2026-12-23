@@ -10,6 +10,9 @@ using OutSystems.Model.Types;
 eSpace => {
     var flow = eSpace.MobileFlows.Named("MainFlow");
     var orderShipped = flow.CreateEmail("OrderShipped");
+    // A node created in a UI flow starts at one fixed spot, on top of the previous one: place it beside the others.
+    var rightmostNode = flow.Nodes.OfType<OutSystems.Model.IFlowNode>().Where(n => n != orderShipped).OrderBy(n => n.HorizontalPosition).LastOrDefault();
+    if (rightmostNode != null) orderShipped.ToTheRightOf(rightmostNode);
     orderShipped.SetSubject("\"Your order shipped\"");
     var customerName = orderShipped.CreateInputParameter("CustomerName");
     customerName.DataType = eSpace.TextType;

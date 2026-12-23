@@ -49,7 +49,7 @@ For a **public** screen add the Anonymous system role: `scr.Roles.Add(eSpace.Ano
 Don't use `scr.AnonymousAccess` — `omlMerge` drops it, so the live screen stays
 authenticated-only (verified 2026-09-30). Details:
 [`patterns-by-element.md`](patterns-by-element.md) § "Screen access", example
-[`../examples/SetScreenAccess.cs`](../examples/SetScreenAccess.cs).
+[`../examples/Reactive_SetScreenAccess.cs`](../examples/Reactive_SetScreenAccess.cs).
 
 Screen aggregates: `scr.CreateScreenAggregate(false, "GetX")` — first bool is
 `isClientSide` (`true` only for Local Storage / client entities; `false` for database
@@ -76,6 +76,8 @@ the safe habit.
 | Container (div) | `ServiceStudio.Plugin.NRWidgets.IContainer` |
 | Expression (bound value) | `ServiceStudio.Plugin.NRWidgets.IExpression` |
 | List (repeater) | `ServiceStudio.Plugin.NRWidgets.IList` |
+| Table / its cells | `ServiceStudio.Plugin.NRWidgets.ITableRecords` / `IHeaderCell` / `IRowCell` |
+| Popup | `ServiceStudio.Plugin.NRWidgets.IPopup` |
 | Dropdown / Input / Link | `ServiceStudio.Plugin.NRWidgets.IDropdown` / `IInput` / `ILink` |
 | Static text | `OutSystems.Model.UI.Mobile.Widgets.ITextWidget` |
 | If (conditional) | `OutSystems.Model.UI.Mobile.Widgets.IIfWidget` |
@@ -87,6 +89,16 @@ the safe habit.
   `.FalseBranch.CreateWidget<T>()` — gate a `List` against an empty-state message.
 - `IList`: `list.SetSource("GetX.List")`, then add the row template with
   `list.CreateWidget<IContainer>()`; inside, bind `GetX.List.Current.<attr>`.
+- `ITableRecords`: `table.SetSource("GetX.List")`; header cells are
+  `table.HeaderRow.CreateWidget<IHeaderCell>()` (`SetSortAttribute("Entity.Attr")` makes the
+  column sortable), data cells are `table.Row.CreateWidget<IRowCell>()`. Full screen with
+  search, sortable columns, OutSystemsUI `Pagination` and a detail link:
+  [`../examples/Reactive_AddListScreen.cs`](../examples/Reactive_AddListScreen.cs). To add the search to a
+  list screen that already exists:
+  [`../examples/Reactive_AddSearchToExistingList.cs`](../examples/Reactive_AddSearchToExistingList.cs).
+- `IPopup`: put it in a block and show it with `popup.SetShowPopup("IsPopupOpen")` (a Boolean
+  input). The block triggers events and the owner screen closes it. Full popup block plus
+  the owner screen: [`../examples/Reactive_AddPopupBlock.cs`](../examples/Reactive_AddPopupBlock.cs).
 - **Reactive `IExpression` has NO `EscapeContent` property** (that is Web-only — see
   [`traditional-ui-creation.md`](traditional-ui-creation.md)). You **cannot** inject raw
   HTML through a Reactive Expression. For anything HTML/style-shaped, use an extended
@@ -170,7 +182,7 @@ Two expression-language points that bite here:
 ## 5. Charts: real chart vs CSS fallback
 
 - **Real chart (Donut/Line/Column):** requires the `OutSystemsCharts` reference. If it's
-  already resident, follow [`../examples/AddDashboardScreenWithDonutChart.cs`](../examples/AddDashboardScreenWithDonutChart.cs)
+  already resident, follow [`../examples/Reactive_AddDashboardScreenWithDonutChart.cs`](../examples/Reactive_AddDashboardScreenWithDonutChart.cs)
   — instantiate the chart block and bind `DataPointList` with an
   `ExpressionDefinition.Parse("GetX.List mapTo { Value: Count, Label: Label }")` (chart field ← aggregate **alias**)
   **Do NOT use `new ExpressionDefinition.TypeConversion(...)` — it compiles but hard-crashes the sidecar (verified 2026-07-28); `Parse(... mapTo ...)` is the working path over MCP.**
@@ -220,14 +232,20 @@ Two expression-language points that bite here:
   large and sits close to the preceding card; give it an `ExtendedClass` with
   `margin-top` / `font-size` rules.
 - **`Pagination`** inputs: `StartIndex`, `MaxRecords`, `TotalCount`.
-  - Pass `TotalCount` as `LongIntegerToInteger(Agg.Count)`.
+  - `TotalCount` is Long Integer, like an aggregate's `Count`: pass `Agg.Count` as is
+    (verified 2026-12-07, Service Studio 11.55.99). If the module's OutSystemsUI declares it
+    as Integer, wrap it with `LongIntegerToInteger(...)`, or TrueChange warns.
   - Wire the handler with
     `pg.EventHandlers.First(h => h.Event.Name == "OnNavigate").Handler = screenAction`.
     The screen action takes `NewStartIndex` (Integer).
 - **`Tabs`** ships with 3 fixed header/content items. Adding more by API was not verified;
   a button bar with one If panel per tab works.
 - **Upload widget.** It contains a default `Image` placeholder that renders as a large grey
-  picture. Delete `upload.Widgets` and put a small text or If in its place.
+  picture. Set `Accept` first (it recreates the widgets inside), then delete `upload.Widgets` and
+  put a small text or If in its place. The file goes to a server action in base64, about a third
+  larger, and a request over the server's size limit fails with HTTP 413 before the action runs.
+  Full lambda, with the checks on the server:
+  [`../examples/Reactive_UploadFile.cs`](../examples/Reactive_UploadFile.cs).
   `IUpload` has no `Variable` getter; read the bound variable from the inner image's
   `ImageContent.ToString()`.
 - **Dropdowns.** Over a **structure list** (data-action output), `SetValues` / `SetLabels`
@@ -264,7 +282,10 @@ returned `mutatedOmlPath`.
 
 Related: [`patterns-by-element.md`](patterns-by-element.md) (aggregates, grouped-alias rule,
 screen scaffold), [`model-api-tips.md`](model-api-tips.md) (naming gotchas),
-[`../examples/`](../examples/) (`Add*Screen*.cs`, `AddDashboardScreenWithDonutChart.cs`).
+[`../examples/`](../examples/) (`Reactive_Add*Screen*.cs`, `Reactive_AddDashboardScreenWithDonutChart.cs`,
+[`Reactive_AddListScreen.cs`](../examples/Reactive_AddListScreen.cs) for a table with search and
+pagination, [`Reactive_AddPopupBlock.cs`](../examples/Reactive_AddPopupBlock.cs) for a popup block,
+[`Reactive_AddReadOnlyDetailScreen.cs`](../examples/Reactive_AddReadOnlyDetailScreen.cs) for a read-only detail screen).
 
 ## 7. Styling and visual verification (verified 2026-10-02)
 

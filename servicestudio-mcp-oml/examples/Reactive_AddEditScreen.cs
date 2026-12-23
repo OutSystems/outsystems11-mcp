@@ -13,6 +13,9 @@ eSpace => {
     // --- SCREEN DEFINITION: PatientEdit ---
     // Create the new 'PatientEdit' screen.
     var patientEdit = patientFlow.CreateScreen("PatientEdit");
+    // A node created in a UI flow starts at one fixed spot, on top of the previous one: place it beside the others.
+    var rightmostNode = patientFlow.Nodes.OfType<OutSystems.Model.IFlowNode>().Where(n => n != patientEdit).OrderBy(n => n.HorizontalPosition).LastOrDefault();
+    if (rightmostNode != null) patientEdit.ToTheRightOf(rightmostNode);
     /*** Deleting Widgets that are created by default when instantiating an IMobileScreen ***/
     // Remove any default widgets created by the platform.
     patientEdit.Widgets.ToList().ForEach(x => x.Delete());
@@ -27,10 +30,6 @@ eSpace => {
     patientEdit.Roles.Add(patient2);
     var doctor = eSpace.Roles.Named("Doctor");
     patientEdit.Roles.Add(doctor);
-
-    // Set the visual positioning (X/Y coordinates) of the screen in the flow diagram.
-    patientEdit.HorizontalPosition = 11654;
-    patientEdit.VerticalPosition = 5713;
 
     // --- INPUT PARAMETER ---
     // Define the input parameter for the screen, used to identify which patient record to load/edit.

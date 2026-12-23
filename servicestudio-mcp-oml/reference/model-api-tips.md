@@ -45,7 +45,7 @@ For Traditional descent recipes (find by name, list, mutate, walk widgets, add a
 Some interfaces have the same or similar names but belong to different namespaces and serve different purposes. The following cases are noteworthy:
 
 * `ServiceStudio.Plugin.NRWidgets.IImage` vs. `OutSystems.Model.UI.IImage`: The former represents a UI widget for displaying images (which can be static, from the database, or from a URL), while the latter represents a static image object that was added to the application.
-* `OutSystems.Model.Logic.Mobile.Nodes.ISendEmailNode` vs. `OutSystems.Model.Logic.Nodes.ISendEmailNode`: The latter represents a legacy Send Email node in logic flows used in traditional web applications, while the former represents the Send Email node used in mobile and reactive applications (it has an `Email` property pointing at the `IMobileEmail`). Prefer `OutSystems.Model.Logic.Mobile.Nodes.ISendEmailNode` in Reactive/Mobile modules — verified live 2026-09-30, see [`../examples/AddServerActionSendEmail.cs`](../examples/AddServerActionSendEmail.cs).
+* `OutSystems.Model.Logic.Mobile.Nodes.ISendEmailNode` vs. `OutSystems.Model.Logic.Nodes.ISendEmailNode`: The latter represents the Send Email node used in traditional web applications (its `Email` property points at the `IWebEmail`; the generated docs omit it, but it binds — verified live 2026-12-23), while the former represents the Send Email node used in mobile and reactive applications (its `Email` property points at the `IMobileEmail`). Prefer `OutSystems.Model.Logic.Mobile.Nodes.ISendEmailNode` in Reactive/Mobile modules — verified live 2026-09-30, see [`../examples/Reactive_AddServerActionSendEmail.cs`](../examples/Reactive_AddServerActionSendEmail.cs).
 * `ServiceStudio.Plugin.NRWidgets.ISwitch` vs. `OutSystems.Model.Logic.Node.ISwitchNode`: The former represents a UI widget for toggling between two states, while the latter represents a control structure used in logic flows (i.e., actions).
 * `OutSystems.Model.UI.Mobile.IComment` vs. `OutSystems.Model.Logic.Nodes.ICommentNode`: Both represent comment nodes, but they are used in different contexts. The former is used in UI flows, while the latter is used in logic flows (i.e., actions).
 * `OutSystems.Model.UI.Mobile.IScreenAggregate` vs. `OutSystems.Model.Logic.Nodes.IAggregateNode`: Both represent aggregates, but they are used in different contexts. The former is used for screen aggregates, while the latter is used to represent an aggregate used in a logic flow (i.e., action).
@@ -127,6 +127,23 @@ Full lambda: [`../examples/LayoutActionFlow.cs`](../examples/LayoutActionFlow.cs
 The relative helpers `Above`, `Below`, `ToTheLeftOf`, `ToTheRightOf` and `ConnectedAbove`, `ConnectedBelow`, `ConnectedToTheLeftOf`, `ConnectedToTheRightOf` all exist (verified 2026-10-17), although the generated `docs/` list only `ConnectedBelow`. `ConnectedBelow` defaults to a 1773-unit separation, so the layout pass's grid overrides build-time positions; run it last.
 
 Applies to server/client/screen actions, service actions and exposed REST methods alike — all expose `Nodes` with typed `Connectors`.
+
+#### Placing screens, blocks and emails in a UI flow
+
+`CreateScreen`, `CreateBlock` and `CreateEmail` put the new node at one fixed spot of the UI flow,
+(1000, 1000), so each node created this way lands on top of the previous one. The host's "Action Flow
+auto arrange" doesn't cover UI flows. Place the node right after creating it, beside the rightmost
+node of the same flow (verified 2026-12-09 on Reactive and Traditional Web, for screens, blocks and
+emails):
+
+```csharp
+var screen = mainFlow.CreateScreen("Products");
+var rightmostNode = mainFlow.Nodes.OfType<OutSystems.Model.IFlowNode>().Where(n => n != screen).OrderBy(n => n.HorizontalPosition).LastOrDefault();
+if (rightmostNode != null) screen.ToTheRightOf(rightmostNode);
+```
+
+In an empty flow the first node keeps the fixed spot. Screens, blocks and emails are `IFlowNode`s,
+so `HorizontalPosition` / `VerticalPosition` can also be set directly.
 
 #### Positioning Widgets inside Containers
 

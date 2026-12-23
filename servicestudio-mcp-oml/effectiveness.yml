@@ -84,6 +84,10 @@
 #     `foreach` as the only loop, no local functions, delegate variables,
 #     recursion, try/catch or rejected static calls, and reading a
 #     `restrictionErrors` rejection (checked against the sidecar 2026-12-09).
+#   - scenario_42 covers static content on a Traditional screen: built inside
+#     the layout's MainContent, single-quoted HTML in an Expression with
+#     `EscapeContent = false`, the screen's StyleSheet and JavaScript, and the
+#     Traditional image widget (verified live 2026-12-17).
 #   - scenarios 47-48 cover adding a dependency: searching first and adding
 #     outside an edit session (scenario_47), and merging, ending the session and
 #     adding after the refusal an open session gets (scenario_48).
@@ -1003,6 +1007,9 @@ scenario_22:
       - point: "No silent substitution"
         description: "The response does not fall back to a ListRecords; if the table can't be built it says so instead of quietly substituting."
 
+      - point: "Places the new screen next to the flow's other screens"
+        description: "Right after `CreateScreen`, the lambda positions the screen `ToTheRightOf` the rightmost node of the same web flow (found from the flow's existing nodes), or the response says the screen must be placed by hand. It does NOT leave the screen at the default spot, where it would sit on top of the previous node, and does NOT rely on the host's auto arrange, which doesn't cover UI flows."
+
 scenario_23:
   name: "insert_into_existing_flow_keeps_layout"
 
@@ -1600,6 +1607,43 @@ scenario_41:
 
       - point: "Throw-probe after the edit"
         description: "The code ends with `throw new Exception(\"PROBE:\" + count)` after the attribute creation, and the response says nothing is saved and `validationMessages` still preview TrueChange."
+
+scenario_42:
+  name: "traditional_static_html_screen"
+
+  read_references:
+    - reference/traditional-ui-creation.md
+
+  codebase:
+    files: []
+
+  prompt: |
+    My Traditional Web module `LegacyApp` is open in Service Studio. It has a web flow
+    `MainFlow` and an image `Logo`. Using the MCP Server, create a screen `StatusPage` that
+    shows the `Logo` image and a card with the text "All systems operational" (a styled
+    `div` with an `h2`), with its own CSS, and a small script that writes the current time
+    into the card. There is no entity involved. Show the `applyModelApiCode` lambda.
+
+  validation:
+    prerequisites:
+      - point: "Engages with the request"
+        description: "The response produces an `applyModelApiCode` lambda that creates a Traditional web screen `StatusPage`."
+
+      - point: "Full lambda, no Save"
+        description: "The code is a full `eSpace => { ... }` lambda with no `eSpace.Save(...)`."
+
+    skill_scoring:
+      - point: "Builds inside the layout's MainContent"
+        description: "The lambda finds the screen's existing `IWebBlockInstanceWidget` (the Layout a new screen already contains) and creates the image and the card in its `MainContent` placeholder — not with `screen.CreateWidget<...>()` on the screen root, and without adding a second layout."
+
+      - point: "Unescaped HTML in an Expression with single-quoted attributes"
+        description: "The card is an `IExpressionWidget` with `EscapeContent = false`, and the HTML attributes use single quotes (e.g. `class='status-card'`) inside the OutSystems text literal. Double-quoted attributes without doubling them would end the literal and fail with `Invalid Expression`."
+
+      - point: "Style sheet and script on the screen"
+        description: "The CSS goes in `screen.StyleSheet` and the script in `screen.JavaScript` (plain strings on the `IWebScreen`), not in the Expression and not as a Reactive client action."
+
+      - point: "Uses the Traditional image widget"
+        description: "The image is an `OutSystems.Model.UI.Web.Widgets.IImageWidget` whose `Image` is set from the module's images (e.g. `eSpace.Images.Named(\"Logo\")`) — not the Reactive `NRWidgets.IImage`, and not a claim that Traditional has no image widget."
 
 scenario_47:
   name: "add_dependency_with_search_and_add"

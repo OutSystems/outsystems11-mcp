@@ -1,5 +1,5 @@
 // Create an O11 BPT process ApproveOrder that launches when an Order is created: a Manager human activity on the ReviewOrder screen, an automatic activity that calls MarkReviewed, and a decision with Yes/No outcomes to two End nodes
-// Context: Reactive O11 module with a server entity Order (Long Integer Id identifier), a role Manager, a screen ReviewOrder in MainFlow, and a server action MarkReviewed(OrderId). Verified live 2026-09-30.
+// Context: O11 module (Reactive or Traditional Web) with a server entity Order (Long Integer Id identifier), a role Manager, a screen ReviewOrder in MainFlow, and a server action MarkReviewed(OrderId). Verified live on Reactive 2026-09-30 and on Traditional Web 2026-12-17.
 
 using OutSystems.Model;
 using OutSystems.Model.Enumerations;
@@ -10,6 +10,7 @@ using OutSystems.Model.Types;
 eSpace => {
     var order = eSpace.Entities.OfType<OutSystems.Model.Data.IServerEntity>().Named("Order");
     var manager = eSpace.Roles.Named("Manager");
+    // Reactive/Mobile screen. On Traditional Web use: eSpace.WebFlows.Named("MainFlow").Nodes.OfType<OutSystems.Model.UI.Web.IWebScreen>().Named("ReviewOrder")
     var reviewScreen = eSpace.MobileFlows.Named("MainFlow").Nodes.OfType<IMobileScreen>().Named("ReviewOrder");
     var markReviewed = eSpace.ServerActions.Named("MarkReviewed");
 

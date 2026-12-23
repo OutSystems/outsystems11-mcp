@@ -13,6 +13,9 @@ eSpace => {
 
     // Create the screen with a required input parameter
     var productDetail = mainFlow.CreateScreen("ProductDetail");
+    // A node created in a UI flow starts at one fixed spot, on top of the previous one: place it beside the others.
+    var rightmostNode = mainFlow.Nodes.OfType<OutSystems.Model.IFlowNode>().Where(n => n != productDetail).OrderBy(n => n.HorizontalPosition).LastOrDefault();
+    if (rightmostNode != null) productDetail.ToTheRightOf(rightmostNode);
     productDetail.Widgets.ToList().ForEach(x => x.Delete());
     productDetail.Roles.Add(eSpace.Roles.Named("Manager"));
     productDetail.SetTitle("\"Product Detail\"");

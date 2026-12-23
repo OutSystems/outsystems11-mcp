@@ -11,7 +11,6 @@ eSpace => {
     var myProcess = eSpace.BusinessProcesses.Named("MyProcess");
     var start = myProcess.Nodes.OfType<OutSystems.Model.BusinessProcesses.Nodes.IStartNode>().Named("Start");
     var humanActivity = myProcess.CreateNode<OutSystems.Model.BusinessProcesses.Nodes.IHumanActivityNode>("HumanActivity").ConnectedBelow(start);
-    humanActivity.GetESpace().Roles.ToList().ForEach(x => x.Delete());
     var producer = eSpace.References.Named("Producer");
     var manager = producer.Roles.Named("Manager");
     humanActivity.Roles.Add(manager);

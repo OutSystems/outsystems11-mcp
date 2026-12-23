@@ -1,5 +1,5 @@
 // Change the Person identifier attribute to be the Name attribute
-// Context: The module contains an entity named Person with attributes Id and Name
+// Context: The module contains a client entity (Local Storage) named Person with attributes Id and Name
 
 using OutSystems.Model;
 using OutSystems.Model.Enumerations;

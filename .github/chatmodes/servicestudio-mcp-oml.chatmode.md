@@ -57,6 +57,8 @@ contract 1.
 6. **Keep the developer's layout when you edit an existing flow.** Shift the nodes below
    the insertion point and place the new node in the gap. Use the full layout pass only
    on flows you created.
+7. **Place each screen, block or email you create beside its flow's other nodes**
+   (`ToTheRightOf` the rightmost one). A new UI flow node starts on top of the previous one.
 
 > **Beta Feature.** The write tools (mutating `applyModelApiCode` lambdas, `startOmlEditSession`,
 > `endOmlEditSession`, `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish`, `omlClone`) are a Beta Feature. The first time you use

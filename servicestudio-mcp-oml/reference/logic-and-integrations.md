@@ -11,6 +11,8 @@ silent renames, screen access), [`model-api-tips.md`](model-api-tips.md) (flow l
 
 - [SQL (advanced query) nodes](#sql-advanced-query-nodes)
 - [For Each](#for-each)
+- [Switch](#switch)
+- [Excel files](#excel-files)
 - [Exception handlers](#exception-handlers)
 - [Exposed REST APIs](#exposed-rest-apis)
 - [Consuming REST APIs](#consuming-rest-apis)
@@ -75,6 +77,28 @@ loop.Target = end;              // exit path
 - Optional: `SetStartIndex(...)`, `SetMaximumIterations(...)`.
 - In the layout pass, the body goes one column right on the For Each's row ([`model-api-tips.md`](model-api-tips.md) § "The validated layout pass").
 
+## Switch
+
+- Conditions are checked in order and the first one that is true wins: put the most specific first.
+- Every condition needs its `Target`; `OtherwiseTarget` is required (TrueChange error
+  `InvalidFlow_NoOtherwise` without it).
+- A condition's `Label` can only be set after its `Target` (otherwise the call throws).
+
+Full lambda: [`../examples/AddServerActionWithSwitch.cs`](../examples/AddServerActionWithSwitch.cs).
+
+## Excel files
+
+- **Export:** a Record List To Excel node turns a record list into an Excel file. Its output is referenced
+  by the node's name (`download.SetFileContent("ProductsToExcel")`, or assigned to a Binary Data output).
+  Select at least one column with `AddAttributeSelection("Entity.Attribute")`; a node with none fails validation.
+- **Import:** an Excel To Record List node reads a sheet into a list. Its `DataType` is a list of a record
+  that names the entity: `eSpace.GetOrCreateListType(eSpace.GetOrCreateAnonymousStructure(new Tuple<string, ITypeSignature>("Product", product)))`.
+  Loop over the node's name with a For Each and save each row with the entity's `CreateOrUpdateAction`.
+
+Full lambda: [`../examples/Traditional_ExportAndImportExcel.cs`](../examples/Traditional_ExportAndImportExcel.cs).
+To load initial data from an Excel resource on publish (read as `Resources.<Name>_xlsx.Content`, only while
+the table is empty): [`../examples/AddInitialDataFromExcelResource.cs`](../examples/AddInitialDataFromExcelResource.cs).
+
 ## Exception handlers
 
 ```csharp
@@ -90,9 +114,18 @@ act.CreateNode<OutSystems.Model.Logic.Nodes.IEndNode>().ConnectedBelow(fix);   /
   error: `InvalidFlow_BadErrHandlerPath` ("Flow path of exception handler … can't cross main path")
   plus `InvalidFlow_MalformedAction` ("Ambiguous paths to End").
 - Read the message as `<HandlerName>.ExceptionMessage`.
+- Show `ExceptionMessage` to the user only for your own user exceptions, whose text is written for
+  them. For system exceptions (`DatabaseException`, `AllExceptions`) show a fixed text: their message
+  is not written for the end user, and `LogError` already records it.
 - `AbortTransaction = true` (the default) rolls back **everything** the request wrote so far, even
   though the flow continues — set it to `false` when the handler is meant to recover.
 - Handlers aren't reachable from Start, so the layout pass has to place them separately.
+- **The flow's own exception handler** (the `Common` flow's `OnException`) is extended, never
+  recreated: add a branch to `common.OnExceptionHandler` and keep the existing ones. Full lambdas:
+  [`../examples/Traditional_AddBranchToFlowExceptionHandler.cs`](../examples/Traditional_AddBranchToFlowExceptionHandler.cs)
+  (the branch goes to an error screen) and
+  [`../examples/Reactive_AddBranchToFlowExceptionHandler.cs`](../examples/Reactive_AddBranchToFlowExceptionHandler.cs)
+  (the handler runs in the browser, so the branch shows a message).
 
 ## Exposed REST APIs
 
@@ -148,13 +181,20 @@ Verified 2026-10-01:
 
 ## Sending email
 
-Example: [`../examples/AddServerActionSendEmail.cs`](../examples/AddServerActionSendEmail.cs).
+Examples: [`../examples/Reactive_AddServerActionSendEmail.cs`](../examples/Reactive_AddServerActionSendEmail.cs) (Reactive),
+[`../examples/Traditional_AddEmailAndSendFromServerAction.cs`](../examples/Traditional_AddEmailAndSendFromServerAction.cs) (Traditional).
 
 - Create the email on a UI flow: `flow.CreateEmail("OrderShipped")`, `SetSubject("\"…\"")`, inputs, body widgets.
-- Send it from a **server action** with the Reactive node
-  `OutSystems.Model.Logic.Mobile.Nodes.ISendEmailNode` (`Email = …`, `SetTo`, `SetFrom`, `SetCc`, `SetBcc`,
-  `SetArgumentValue(emailInput, "expr")`). The `OutSystems.Model.Logic.Nodes.ISendEmailNode` is the
-  legacy Traditional node.
+- A Traditional email is created with no Preparation; add one with `email.CreatePreparation()`. A Reactive
+  email (`IMobileEmail`) has no Preparation at all: pass its data in through inputs, which can be lists.
+- **A Traditional email can't take a list input** (setting a list `DataType` on its input is refused). Pass
+  the list as JSON text: `JSONSerialize` in the sending action, `JSONDeserialize` in the email's Preparation.
+- Send it from a **server action**. A Reactive email uses the node
+  `OutSystems.Model.Logic.Mobile.Nodes.ISendEmailNode` (`Email = …` an `IMobileEmail`); a Traditional email
+  uses `OutSystems.Model.Logic.Nodes.ISendEmailNode` (`Email = …` an `IWebEmail`; the generated docs omit this
+  member, but it binds — verified live 2026-12-23, see
+  [`../examples/Traditional_AddEmailAndSendFromServerAction.cs`](../examples/Traditional_AddEmailAndSendFromServerAction.cs)).
+  Both take `SetTo`, `SetFrom`, `SetCc`, `SetBcc` and `SetArgumentValue(emailInput, "expr")`.
 - TrueChange warns `FlowThemeTooBigForEmails` when the email's flow uses a theme over 14 KB — keep emails
   in a dedicated flow with a light theme.
 - If the send can fail, put it in its own action with an exception handler (`AbortTransaction = false`)
@@ -174,6 +214,14 @@ Example: [`../examples/AddTimer.cs`](../examples/AddTimer.cs).
 - If the action has mandatory inputs the timer must set them — TrueChange error
   `ArgumentRequiredExpression: A valid expression must be set for parameter '…'`. Prefer
   input-less timer actions.
+- **Wake a timer** with `timer.WakeTimerAction` (`Wake<Timer>`, no inputs), the `Action` of an
+  `IExecuteServerActionNode`. It exists as soon as `CreateTimer` returns. **Not
+  `timer.TimerActions.Named("Wake<Timer>")`, even though `getServerAction` reads it back that way:**
+  `ITimer` has no `TimerActions` (`CS1061`). Verified 2026-12-02, Service Studio 11.55.99.
+- **A batch that resumes itself:** set a local `Timeout = AddMinutes(CurrDateTime(), 15)`, below the
+  timer's `TimeoutInMinutes`; fetch only what is left (filter on a processed flag); inside the `ForEach`,
+  check `Timeout <= CurrDateTime()` and, when true, call `Wake<Timer>` and end. The timer runs again
+  and continues where it stopped.
 
 ## Site properties
 
@@ -189,7 +237,7 @@ The generated [`../docs/`](../docs/) list it only on the Traditional `IWebScreen
 it compiles and works on a Reactive **`IMobileScreen`** and on a Reactive **`ITextWidget`**
 (`OutSystems.Model.UI.Mobile.Widgets`). Verified live on 2026-11-16 against a Reactive module. The
 translations survived the save, a reload of the working copy, and two `omlMerge`s into the live
-module. Example: [`../examples/AddScreenTranslations.cs`](../examples/AddScreenTranslations.cs).
+module. Example: [`../examples/Reactive_AddScreenTranslations.cs`](../examples/Reactive_AddScreenTranslations.cs).
 
 **Writing**
 
@@ -353,7 +401,6 @@ filters on `Error` will miss it.
   publish to fail with an "Upgrade Error" during the database upgrade. Example:
   `Part → PartInventory → ReorderAlert` plus a direct `Part → ReorderAlert`.
   TrueChange shows 0 errors. Fix: set one of the paths to `Ignore`.
-- **`Record List To Excel` output** can't be referenced (SKILL.md § 8). Export CSV instead.
 - **`Theme.IconLibrary`** is accepted by the sidecar, but contract 1 builds
   can reject the merge (SKILL.md § 3.1, [`contracts.md`](contracts.md)). Don't set it. Theme stylesheet edits merge and
   publish fine without it; the sidecar's `InvalidIconLibrary` error can be ignored.

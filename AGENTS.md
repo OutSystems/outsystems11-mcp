@@ -58,6 +58,8 @@ disagree.
 - **Keep the developer's layout when you edit an existing flow.** Shift the nodes below the
   insertion point and place the new node in the gap. Use the full layout pass only on flows you
   created (SKILL.md § 3.1).
+- **Place each screen, block or email you create beside its flow's other nodes**
+  (`ToTheRightOf` the rightmost one). A new UI flow node starts on top of the previous one.
 - **Address a module by its `tabId`.** Call `listOpenModules` and pass an open row's
   `tabId` as `eSpaceName`. Its `key` or `name` also work, but one open in several tabs
   fails with `MODULE_AMBIGUOUS`: retry with the `tabId` of the module the user means.

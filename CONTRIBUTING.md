@@ -97,7 +97,9 @@ verbatim as the `code` argument. Follow the existing convention exactly:
 - A one-line `//` comment describing the example at the top.
 - Leading `using` directives (these map to the `imports` array — see § 4 of SKILL.md).
 - A full `eSpace => { ... }` body with **no `eSpace.Save(...)`** call.
-- PascalCase, verb-first filenames grouped by intent (`Add*`, `Change*`).
+- PascalCase, verb-first filenames grouped by intent (`Add*`, `Change*`), with a prefix for the UI style
+  when the code works in only one: `Traditional_` for Traditional Web, `Reactive_` for Reactive and Mobile,
+  and no prefix when it works in both (SKILL.md § 5).
 
 **`integration-examples/`** — numbered (`NN-...md`) end-to-end transcripts of an
 agent driving the MCP tools. Keep the wire shapes (request/response JSON) accurate

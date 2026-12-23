@@ -792,6 +792,13 @@ above Start), and earlier releases kept none of it. Full mechanics: [`reference/
 § "Manipulating Nodes in Logic Flows"; a ready typed layout lambda:
 [`examples/LayoutActionFlow.cs`](examples/LayoutActionFlow.cs).
 
+**UI flows too.** `CreateScreen`, `CreateBlock` and `CreateEmail` put the new node at one
+fixed spot of its UI flow, on top of the previous node created there, and the host's auto
+arrange doesn't cover UI flows. Right after creating one, place it `ToTheRightOf` the
+rightmost node of the same flow (verified 2026-12-09); every example that creates a screen,
+block or email does this. Recipe: [`reference/model-api-tips.md`](reference/model-api-tips.md)
+§ "Placing screens, blocks and emails in a UI flow".
+
 **Skip the auto-merge only when:**
 
 - The task was read-only — no `applyModelApiCode` fired, so there is no
@@ -965,7 +972,10 @@ the separate [`reference/traditional-ui-creation.md`](reference/traditional-ui-c
 Full worked C# examples: [`examples/`](examples/). Each file is **already** a
 full `eSpace => { ... }` lambda with no `eSpace.Save` — exactly the shape the
 `code` arg wants. Use the lambda verbatim and lift the file's `using`
-directives (all `OutSystems.Model.*`) into `imports`. The
+directives (all `OutSystems.Model.*`) into `imports`. The file name says the
+UI style: `Traditional_` for Traditional Web, `Reactive_` for Reactive and
+Mobile (`MobileFlows`), and no prefix for what works in both. Pick the prefix
+that matches the open module before lifting UI code. The
 [`examples/odc-workflows-unsupported-on-o11/`](examples/odc-workflows-unsupported-on-o11/)
 subfolder holds ODC Workflows examples that are **not** usable on O11 — for
 O11 BPT use [`examples/AddProcessWithHumanActivity.cs`](examples/AddProcessWithHumanActivity.cs) (§ 8).
@@ -1061,12 +1071,6 @@ Current gaps:
   dependency works (e.g. System `User` via `eSpace.References.Named("(System)")`,
   no `RefreshDependency` needed). `refreshReferences` (§ 3.2) only refreshes
   existing references to their latest version.
-- **The output of a `Record List To Excel` node can't be referenced in an
-  expression.** `IRecordListToExcelNode` can be created, but every reference to
-  its output gives `ExpressionUnknownObject`. This was tried with 20+ names,
-  including `ExcelFile`, and with a default-named node (verified 2026-10-01).
-  Generate CSV text in a server action and download it from the client instead.
-  Excel opens it directly.
 - **Theme Icon Library** cannot be set on contract 1 builds, because
   the merge can be rejected (§ 3.1, [`reference/contracts.md`](reference/contracts.md)). You don't need to set it: theme stylesheet edits
   merge and publish fine with `IconLibrary` left null.

@@ -79,7 +79,7 @@ eSpace => {
     // Value: CountryRegion.Id, Label: Country2.Name
     // WARNING: `new ExpressionDefinition.TypeConversion(...)` compiles but HARD-CRASHES the in-process MCP
     // sidecar (empty stdout + empty mutatedOmlPath, uncatchable) — verified 2026-07-28 on the chart
-    // DataPointList binding in AddDashboardScreenWithDonutChart.cs. Over MCP, bind via the parser instead.
+    // DataPointList binding in Reactive_AddDashboardScreenWithDonutChart.cs. Over MCP, bind via the parser instead.
     // (The parser form below is the documented replacement; it has not been re-verified for DropdownSearch
     // specifically, so read back with getScreen after applying it.)
     dropdownSearchInstance.SetArgumentValue(optionsList, ExpressionDefinition.Parse("GetCountryRegions.List mapTo { Value: CountryRegion.Id, Label: Country2.Name }"));

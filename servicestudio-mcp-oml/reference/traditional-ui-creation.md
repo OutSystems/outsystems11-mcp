@@ -11,7 +11,7 @@ Interface signatures for every type used here live in
 and
 [`../docs/OutSystems.Model.UI.Web.Widgets.Generated.cs`](../docs/OutSystems.Model.UI.Web.Widgets.Generated.cs).
 For a full worked screen, see
-[`../examples/AddWebScreenWithListRecords.cs`](../examples/AddWebScreenWithListRecords.cs).
+[`../examples/Traditional_AddWebScreenWithListRecords.cs`](../examples/Traditional_AddWebScreenWithListRecords.cs).
 
 > **Re-verified 2026-10-03** on a live Traditional module, under the sandboxed contract (throw-probe,
 > nothing saved): `CreateScreen`, `SetTitle`, container / text / expression / link widgets,
@@ -86,6 +86,7 @@ request **silently degrades**. Equivalents on Traditional:
 | `List` + On Scroll Ending infinite scroll | `IListRecordsWidget` (free-form rows) or `ITableRecordsWidget` (columns, recipe 5b — built differently) + classic paging (RichWidgets `List_Navigation` block driven by the aggregate's `StartIndex`/`MaxRecords`) |
 | JavaScript node in a client action | `IWebScreen.JavaScript` string (recipe 6), or an `IExpressionWidget` with `EscapeContent = false` |
 | `screen.CreateScreenAggregate(...)` | screen/block **Preparation** flow with an aggregate node (recipe 4) |
+| Message node (`IMessageNode`) in a screen action | RichWidgets `Feedback_Message` server action (`MessageText`, `MessageType`) |
 
 ## Recipe 1 — Create a Web screen
 
@@ -125,6 +126,20 @@ Placeholder names come from the module's layout block. If `MainContent` isn't th
 first (`layout.PlaceholdersContent.Select(p => p.Placeholder.Name)`) or read a sibling screen
 with `getScreenTraditional`. Finally, confirm the screen root holds exactly one block instance.
 
+### Static content: HTML, an image, and removing a widget
+
+Verified 2026-12-17 on a Traditional module:
+
+- **Rich static HTML** goes in an `IExpressionWidget` inside `MainContent`, with `EscapeContent = false`.
+  The Expression holds an OutSystems text literal, so write the HTML attributes with single quotes: a
+  double quote inside the HTML ends the literal and TrueChange reports `Invalid Expression`. The screen's
+  `StyleSheet` and `JavaScript` are plain strings (the script is not escaped, see Recipe 6).
+- **Image**: `OutSystems.Model.UI.Web.Widgets.IImageWidget`, bound with `image.Image = eSpace.Images.Named("Logo")`.
+  The generated docs do not list this widget, but it compiles; left unset, TrueChange reports `Image must be set`.
+- **Removing a widget**: `widget.Delete()`. `ISequence<T>` has no `Remove`, so `Delete` is the only way.
+
+Full lambda: [`../examples/Traditional_AddStaticHtmlScreen.cs`](../examples/Traditional_AddStaticHtmlScreen.cs).
+
 ## Recipe 2 — Create a Web block
 
 Same shape via `IWebFlow.CreateBlock` → `IWebBlock`. Unlike Reactive blocks, **Traditional blocks
@@ -141,6 +156,9 @@ block.Description = "Dropdown panel listing unread notifications.";
 `CreateWidget<T>` is available on screens, blocks, and any container-like widget
 (`IContainerWidget`, `ICellWidget`, `ILinkWidget`, `IListRecordsWidget`, `IContent`, …). Build
 parent-first, then descend. **Note the fully-qualified widget types** (CS0104 prophylaxis above).
+**A new screen already holds the module's layout block** (`CreateScreen` adds it): put the content in
+its `MainContent` placeholder (and a heading in `Title`). Widgets created on the screen itself land
+outside the layout, and TrueChange does not flag it.
 
 ```csharp
 // `main` is the layout's MainContent placeholder (Recipe 1) — not the screen root.
@@ -230,6 +248,36 @@ nameCell.CreateWidget<OutSystems.Model.UI.Web.Widgets.IExpressionWidget>().SetVa
 - If the table won't build, fix it. Don't fall back to a ListRecords without telling the user
   (SKILL.md § 3).
 
+Full table with sortable columns and pagination:
+[`../examples/Traditional_AddTableScreenWithSortAndPagination.cs`](../examples/Traditional_AddTableScreenWithSortAndPagination.cs).
+
+## Recipe 5c — Edit form
+
+An edit screen binds a **Form** (`ServiceStudio.Plugin.Widgets.IForm`, `SetSourceRecord(...)`) to the record
+the Preparation fetched. Each row is a container with an `ILabel` (`TargetWidget` = the input) and the input
+(`SetVariable("<Form>.Record.<Entity>.<Attribute>")`). Save with `If <Form>.Valid` → the entity's
+`CreateOrUpdateAction` (`Source` = `<Form>.Record.<Entity>`).
+
+- Set each text input's `MaxLength` to the attribute's `Length` (37 for Decimal), or TrueChange warns
+  `InputMaxLengthMismatch_Input`.
+- The older **EditRecord** widget (`IEditRecordWidget`) has no `CreateWidget<T>`: build rows with
+  `CreateRow()` and cells with `CreateCellWidget()`, and set each input's `ValidationParent` to the EditRecord.
+
+Full lambda: [`../examples/Traditional_AddEditScreenWithForm.cs`](../examples/Traditional_AddEditScreenWithForm.cs).
+
+## Recipe 5d — Edit popup (RichWidgets Popup_Editor)
+
+A popup is a screen of its own: delete the instance of the default layout `CreateScreen` adds and add
+OutSystemsUIWeb's `LayoutPopup` (one `MainContent` placeholder). On the screen behind, a link to the popup
+screen and, in the same container, a `Popup_Editor` instance with `LinkOrButtonWidgetId = "<Link>.Id"`; its
+`OnNotify` runs when the popup calls `Popup_Editor_Notify`. The popup ends with `Popup_Editor_Close`.
+
+- Set `IsFrequentDestination = true` on the popup screen, or TrueChange warns `DisconnectedDestination`.
+- The standard template does not reference `Popup_Editor_Notify`. A dependency can't be added through the
+  Model API: ask the user to add it in Manage Dependencies.
+
+Full lambda: [`../examples/Traditional_AddEditPopupWithPopupEditor.cs`](../examples/Traditional_AddEditPopupWithPopupEditor.cs).
+
 ## Recipe 6 — Client-side JavaScript via `IWebScreen.JavaScript`
 
 Traditional screens carry a `JavaScript` string property that is emitted verbatim into the
@@ -247,6 +295,23 @@ screen.JavaScript = "console.log('PostFeed loaded');";
 > defaults to escaping (`EscapeContent = true`), but the `JavaScript` hook does **not** escape
 > anything. (This mirrors the platform's own `HTML Injection` TrueChange warning on unescaped
 > inline expressions.)
+
+## Recipe 7 — Modal (OutSystems UI Web) and block events
+
+Wrap OutSystemsUIWeb's `Content/Modal` in a block of your own. The block opens it with
+`ToggleModal(WidgetId = "<ModalInstance>.Id")` and tells the screen it closed through a block event. The
+example below opens and closes the modal in the browser (verified 2026-12-07, published and clicked through).
+
+- **Block event:** `block.CreateEvent("CLOSE")`; raise it with an `ITriggerNode` (`trigger.Event = closeEvent`);
+  handle it on each instance with `instance.EventHandlers.Single(e => e.Event.Name == "CLOSE").Handler = action`.
+  The event is mandatory, so every instance needs the handler.
+- **Ajax:** `link.OnClick.Method = Method.Ajax` works on links only. A button's `OnClick` has no `Method`
+  (CS1061), and the Model API offers no other way to make a button Ajax: use a link. Refresh the container
+  that holds the block with an `IAjaxRefreshNode`.
+- `IWebBlockSignature` (a referenced block) has no `Placeholders`: create the instance and read its
+  `PlaceholdersContent` (`Modal` has `Title`, `Icon`, `Content`, `Footer`).
+
+Full lambda: [`../examples/Traditional_AddModalWithOutSystemsUIWeb.cs`](../examples/Traditional_AddModalWithOutSystemsUIWeb.cs).
 
 ## The "Unexpected Link" warning — benign; set `IsFrequentDestination`
 
@@ -273,6 +338,19 @@ dashboard.IsFrequentDestination = true;   // silences the 'Unexpected Link' warn
 set it on the target (e.g. a referenced screen you don't own), treat the warning as expected
 noise.
 
+## Adding a screen to the existing menu
+
+The menu is the `Common\Menu` block reached through the screen's layout. Each item is a
+`MenuItem` static record plus one RichWidgets `DropDownMenu` instance inside the `Menu_TopMenus`
+container, whose link points to an `IGoToDestination` node in Common. Add to that container; never
+clear it. Full lambda:
+[`../examples/Traditional_AddItemToExistingMenu.cs`](../examples/Traditional_AddItemToExistingMenu.cs).
+
+A subitem is a link in the `MenuSubItems` placeholder of the parent's `DropDownMenu`, plus a
+`MenuSubItem` record whose `MenuItemId` names the parent. Find the parent by the `MenuItem`
+record in its `IsActive` argument. Full lambda:
+[`../examples/Traditional_AddSubItemToExistingMenu.cs`](../examples/Traditional_AddSubItemToExistingMenu.cs).
+
 ## Cross-references
 
 - [`traditional-patterns.md`](traditional-patterns.md) — reading + mutating *existing* Traditional
@@ -281,6 +359,21 @@ noise.
   [`../docs/OutSystems.Model.UI.Web.Widgets.Generated.cs`](../docs/OutSystems.Model.UI.Web.Widgets.Generated.cs)
   — interface/member signatures. (Widget event interfaces — `OnClick`, `OnChange` — live in
   `OutSystems.Model.UI.Web.Events`, not separately documented.)
-- [`../examples/AddWebScreenWithListRecords.cs`](../examples/AddWebScreenWithListRecords.cs) — a
+- [`../examples/Traditional_AddWebScreenWithListRecords.cs`](../examples/Traditional_AddWebScreenWithListRecords.cs) — a
   full worked screen (Preparation + aggregate + ListRecords + widget tree) in full-lambda form.
+- [`../examples/Traditional_AddTableScreenWithSortAndPagination.cs`](../examples/Traditional_AddTableScreenWithSortAndPagination.cs) —
+  a TableRecords screen with header/data cells, sortable columns (RichWidgets `List_SortColumn`)
+  and pagination (`List_Navigation`, `List_Counter`).
+- [`../examples/Traditional_AddSearchToExistingList.cs`](../examples/Traditional_AddSearchToExistingList.cs) —
+  a search box added to an existing table screen (session variable, `like` filter, Search / Reset).
+- [`../examples/Traditional_AddReadOnlyDetailWithShowRecord.cs`](../examples/Traditional_AddReadOnlyDetailWithShowRecord.cs) —
+  a read-only detail screen with a `ShowRecord` (rows by `CreateRow()`, cells by `CreateCellWidget()`).
+- [`../examples/Traditional_UploadFile.cs`](../examples/Traditional_UploadFile.cs) —
+  a file upload saved to an entity, refused on the server when no file was chosen, past a document limit
+  or over a size limit (BinaryData `BinaryDataSize`).
+- [`../examples/Traditional_AddItemToExistingMenu.cs`](../examples/Traditional_AddItemToExistingMenu.cs) —
+  a new item in the module's existing menu (MenuItem record, `DropDownMenu` instance, Go To
+  Destination link), keeping the items already there.
+- [`../examples/Traditional_AddSubItemToExistingMenu.cs`](../examples/Traditional_AddSubItemToExistingMenu.cs) —
+  a subitem under an existing menu item (MenuSubItem record, link in `MenuSubItems`).
 - [`../SKILL.md`](../SKILL.md) § 3 (recoverable errors — CS0104 / CS0311), § 9 (security).

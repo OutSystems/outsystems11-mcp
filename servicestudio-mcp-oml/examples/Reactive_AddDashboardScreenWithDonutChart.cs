@@ -47,6 +47,9 @@ eSpace => {
     // Get the main flow and create the 'MovieGenresDashboard' screen.
     var mainFlow = eSpace.MobileFlows.Named("MainFlow");
     var movieGenresDashboard = mainFlow.CreateScreen("MovieGenresDashboard");
+    // A node created in a UI flow starts at one fixed spot, on top of the previous one: place it beside the others.
+    var rightmostNode = mainFlow.Nodes.OfType<OutSystems.Model.IFlowNode>().Where(n => n != movieGenresDashboard).OrderBy(n => n.HorizontalPosition).LastOrDefault();
+    if (rightmostNode != null) movieGenresDashboard.ToTheRightOf(rightmostNode);
 
     /*** Deleting Widgets that are created by default when instantiating an IMobileScreen ***/
     // Remove default widgets.
@@ -59,10 +62,6 @@ eSpace => {
     // Allow anonymous access to the screen: add the Anonymous system role
     // (AnonymousAccess = true is dropped by omlMerge).
     if (!movieGenresDashboard.Roles.Contains(eSpace.AnonymousRole)) movieGenresDashboard.Roles.Add(eSpace.AnonymousRole);
-
-    // Set the visual positioning of the screen in the flow diagram.
-    movieGenresDashboard.HorizontalPosition = 9226;
-    movieGenresDashboard.VerticalPosition = 3742;
 
     // --- DATA AGGREGATE: GetMoviesWithGenre ---
 
