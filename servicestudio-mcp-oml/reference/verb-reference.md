@@ -212,7 +212,7 @@ or `"TraditionalLibrary"`.
 | Tool | Args | Returns |
 |---|---|---|
 | `getScreenNames` | — | JSON array of screen names |
-| `getScreen` | `objectName`, `includeJson:"Never"` | One screen with layout, widgets, screen actions |
+| `getScreen` | `objectName`, `includeJson:"Never"` | One screen with layout, widgets, screen actions. Leaves out aggregate `OnAfterFetch` handlers: read them with a throw-probe |
 | `getWebBlockNames` | — | JSON array of web-block names |
 | `getWebBlock` | `objectName`, `includeJson:"Never"` | One web block |
 | `getThemeNames` | — | JSON array of theme names |
