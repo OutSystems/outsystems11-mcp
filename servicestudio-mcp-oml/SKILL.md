@@ -1048,6 +1048,11 @@ Current gaps:
   from `getScreen` read-back. Ids, reading, removal and what edits preserve:
   [`reference/logic-and-integrations.md`](reference/logic-and-integrations.md) § "Locales and
   translations" (verified 2026-11-16).
+- **`getScreen` leaves out aggregate `OnAfterFetch` handlers.** Unset screen events are emitted
+  as `null`, but a handler set on a screen aggregate doesn't appear at all. Before reporting that
+  an `OnDemand` aggregate is never fetched, or that a screen action is unused, read
+  `aggregate.OnAfterFetch.Destination` for each item of `screen.ScreenAggregates` with a
+  throw-probe: the handler may run a Refresh Data (verified 2026-12-24).
 
 - **No `getModelApiDoc` / `getModelApiExamples` analogue.** The static
   [`docs/`](docs/) and [`examples/`](examples/) folders are your reference.
