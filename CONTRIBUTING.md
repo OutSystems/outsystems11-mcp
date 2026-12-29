@@ -213,22 +213,20 @@ Once that release ships:
 
 ## Releases
 
-The skill is released by version, `vX.Y.Z`, as one zip: on a GitHub Release, and in the
-`OutSystems.ServiceStudio.McpSkill` package that Service Studio embeds. Both must be the same
-file, since Service Studio names its SHA-256: build the zip once and publish that file to both,
-because a rebuild on another machine can compress to different bytes. The tooling is in [`release/`](release/):
+The skill is released by version, `vX.Y.Z`, as one zip on a GitHub Release of
+`OutSystems/outsystems11-mcp`. Service Studio's build downloads that zip and its `.sha256` by
+version, checks one against the other, embeds the zip and names its SHA-256, so the Release must
+keep both files the release built, and never a rebuild: a rebuild on another machine can compress
+to different bytes. The tooling is in [`release/`](release/):
 
 - `next_version.py latest` picks the newest `vX.Y.Z` tag from the tags on its input, and
   `next_version.py next vX.Y.Z` gives the next version from the labels of the PRs on its input;
   it prints an empty line when they ask for no release. The first tag is made by hand.
 - `build-release.ps1 vX.Y.Z <out>` zips the skill folder as committed at the tag (never the
   working tree), writes the version into `SKILL.md`, and writes the zip's SHA-256 beside it.
-- `McpSkill.csproj` packs that zip:
-  `dotnet pack release/McpSkill.csproj -p:Version=X.Y.Z -p:SkillZip=<out>/servicestudio-mcp-oml-X.Y.Z.zip`.
-  It refuses a zip whose name doesn't match the version.
 
 `test-release-tooling.yml` runs the release tooling's tests on every PR to `main`, so a change that
-breaks them fails before a tag exists; a missing `pwsh` or `dotnet` fails it rather than skipping
+breaks them fails before a tag exists; a missing `pwsh` fails it rather than skipping
 tests. Two workflows release:
 
 - `tag-on-merge.yml`: on every push to `main`, tags the head with the next version from the
@@ -236,15 +234,14 @@ tests. Two workflows release:
   not its message. It does nothing before the first tag, when the head is already released or no
   longer the tip of `main`, or when no PR asks for a release. A commit with no PR, or a PR merged
   without labels, gets a warning.
-- `release.yml`: on a `vX.Y.Z` tag, a build job with no secrets runs the tests, builds the zip and
-  packs it. A publish job then waits, up to 3 hours, for the sync to bring the tagged commit to
-  `main` on `OutSystems/outsystems11-mcp`, tags it there itself, creates the GitHub Release, pushes
-  the package to the `ArtifactRepository` feed last, since the feed refuses a version twice, and
-  checks that both hold the same bytes. To retry, use "Re-run failed jobs": it publishes the files
-  the build job already made. It never replaces a zip already on the Release, and fails if one
-  there differs. To run it by hand, pick the tag under "Use workflow from > Tags"; it refuses a
-  branch. With `publish` off it only builds and checks; the zip and package are kept as the run's
-  artifact.
+- `release.yml`: on a `vX.Y.Z` tag, a build job with no secrets runs the tests and builds the zip.
+  A publish job then waits, up to 3 hours, for the sync to bring the tagged commit to `main` on
+  `OutSystems/outsystems11-mcp`, tags it there itself, creates the GitHub Release, and downloads
+  the zip and its `.sha256` without a token, as a Service Studio build does, to check them. To
+  retry, use "Re-run failed jobs": it publishes the files the build job already made. It uploads
+  only a file the Release lacks, never replaces one already there, fails if one there differs,
+  and publishes a release left as a draft. To run it by hand, pick the tag under "Use workflow from > Tags"; it refuses a
+  branch. With `publish` off it only builds and checks; the zip is kept as the run's artifact.
 
 They need two secrets of their own, each kept in a GitHub environment whose deployment rule lets only the
 right ref use it, so no branch can reach them. A repository admin creates both environments:
@@ -257,14 +254,11 @@ right ref use it, so no branch can reach them. A repository admin creates both e
 `SKILL_TAG_TOKEN` creates tags here (the default token can't, as its tags start no workflow); its
 owner must be allowed past the rules that protect tags in this repository.
 `SKILL_PUBLIC_RELEASE_TOKEN` creates the tag and the Release on `OutSystems/outsystems11-mcp`, and
-its owner must be allowed past the rules that protect tags there too. The feed push uses the
-organization secret `SDLC_AZURE_PAT`, the SDLC team's `rd.sdlc.platform` account, which is a Feed
-Publisher on `ArtifactRepository`; an engineer's own account only has the collaborator role there,
-which can't publish.
+its owner must be allowed past the rules that protect tags there too.
 
 Run the tooling's tests with `python -m unittest discover -s release` from the repository root.
 The `build-release.ps1` tests need PowerShell 7.3 or later (`pwsh`): they are skipped when `pwsh` isn't installed, and fail on
-an older one. The `McpSkill.csproj` tests need `dotnet`, and are skipped without it.
+an older one.
 
 ## Useful Commands
 

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Create the GitHub Release and push the package. Off, it only builds and checks.
+        description: Create the GitHub Release. Off, it only builds and checks.
         type: boolean
         default: false
 
@@ -22,8 +22,6 @@ concurrency:
 env:
   TAG: ${{ github.ref_name }}
   PUBLIC_REPO: OutSystems/outsystems11-mcp
-  FEED: https://pkgs.dev.azure.com/OutSystemsRD/_packaging/ArtifactRepository/nuget/v3/index.json
-  PACKAGE_ID: OutSystems.ServiceStudio.McpSkill
 
 jobs:
   # Runs the repository's own code, so it gets no secrets.
@@ -34,15 +32,11 @@ jobs:
     outputs:
       version: ${{ steps.tag.outputs.version }}
       commit: ${{ steps.tag.outputs.commit }}
-      sha256: ${{ steps.package.outputs.sha256 }}
+      sha256: ${{ steps.zip.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 8.0.x
 
       - name: Check the tag
         id: tag
@@ -61,7 +55,6 @@ jobs:
           {
             echo "VERSION=$version"
             echo "ZIP=out/servicestudio-mcp-oml-$version.zip"
-            echo "NUPKG=out/$PACKAGE_ID.$version.nupkg"
           } >> "$GITHUB_ENV"
 
       - name: Test the release tooling
@@ -71,17 +64,14 @@ jobs:
         shell: pwsh
         run: ./release/build-release.ps1 $env:TAG out
 
-      - name: Pack
-        run: dotnet pack release/McpSkill.csproj -nologo -p:Version="$VERSION" -p:SkillZip="$ZIP" -o out
-
-      - name: Check the package holds the zip
-        id: package
+      - name: Check the zip's SHA-256 file
+        id: zip
         run: |
           set -euo pipefail
           expected=$(cut -d ' ' -f 1 "$ZIP.sha256")
-          packed=$(unzip -p "$NUPKG" "tools/$(basename "$ZIP")" | sha256sum | cut -d ' ' -f 1)
-          if [ "$packed" != "$expected" ]; then
-            echo "::error::The package's zip hashes $packed, the built zip $expected."
+          actual=$(sha256sum "$ZIP" | cut -d ' ' -f 1)
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::$(basename "$ZIP") hashes $actual, but its .sha256 says $expected."
             exit 1
           fi
           echo "sha256=$expected" >> "$GITHUB_OUTPUT"
@@ -93,7 +83,6 @@ jobs:
           path: |
             ${{ env.ZIP }}
             ${{ env.ZIP }}.sha256
-            ${{ env.NUPKG }}
 
   # Publishes the files the build job made. "Re-run failed jobs" reuses them, so a retry
   # publishes the same bytes; a full re-run rebuilds, and the checks below stop it from
@@ -111,7 +100,6 @@ jobs:
       COMMIT: ${{ needs.build.outputs.commit }}
       SHA256: ${{ needs.build.outputs.sha256 }}
       ZIP: out/servicestudio-mcp-oml-${{ needs.build.outputs.version }}.zip
-      NUPKG: out/OutSystems.ServiceStudio.McpSkill.${{ needs.build.outputs.version }}.nupkg
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -152,62 +140,59 @@ jobs:
             exit 1
           fi
 
-      # Before the feed push, which can't be undone: a feed version with no Release would send
-      # agents to a download that doesn't exist.
+      # Service Studio builds download the zip and its .sha256 by version, so a file already on the
+      # Release is never replaced. A retry checks every file already there before uploading the
+      # missing ones, so it never pairs a new zip with an old .sha256, and publishes a leftover draft.
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.SKILL_PUBLIC_RELEASE_TOKEN }}
         run: |
           set -euo pipefail
-          name=$(basename "$ZIP")
-          if ! assets=$(gh release view "$TAG" --repo "$PUBLIC_REPO" --json assets --jq '.assets[].name'); then
+          if ! release=$(gh release view "$TAG" --repo "$PUBLIC_REPO" --json assets,isDraft); then
             gh release create "$TAG" "$ZIP" "$ZIP.sha256" --repo "$PUBLIC_REPO" --verify-tag --title "$TAG" \
-              --notes "SHA-256 of $name: $SHA256"
-            exit 0
-          fi
-          if ! grep -qx "$name" <<< "$assets"; then
-            gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --repo "$PUBLIC_REPO"
+              --notes "SHA-256 of $(basename "$ZIP"): $SHA256"
             exit 0
           fi
           mkdir -p published
-          gh release download "$TAG" --repo "$PUBLIC_REPO" --pattern "$name" --dir published --clobber
-          released=$(sha256sum "published/$name" | cut -d ' ' -f 1)
-          if [ "$released" != "$SHA256" ]; then
-            echo "::error::The Release already holds a $name that hashes $released, not $SHA256. Agents download that one, so push the package packed from it by hand."
-            exit 1
+          missing=()
+          for file in "$ZIP" "$ZIP.sha256"; do
+            asset=$(basename "$file")
+            state=$(jq -r --arg asset "$asset" '.assets[] | select(.name == $asset) | .state' <<< "$release")
+            if [ "$state" != uploaded ]; then
+              missing+=("$file")
+              continue
+            fi
+            gh release download "$TAG" --repo "$PUBLIC_REPO" --pattern "$asset" --dir published --clobber
+            if ! cmp -s "published/$asset" "$file"; then
+              echo "::error::The Release already holds a $asset that differs from the one this run built. Service Studio builds and agents download that one, so it stays."
+              exit 1
+            fi
+          done
+          for file in "${missing[@]}"; do
+            asset=$(basename "$file")
+            # An upload that died midway leaves an empty asset in state "starter", which blocks its name.
+            if jq -e --arg asset "$asset" 'any(.assets[]; .name == $asset)' <<< "$release" > /dev/null; then
+              gh release delete-asset "$TAG" "$asset" --repo "$PUBLIC_REPO" --yes
+            fi
+            gh release upload "$TAG" "$file" --repo "$PUBLIC_REPO"
+          done
+          if [ "$(jq -r .isDraft <<< "$release")" = true ]; then
+            gh release edit "$TAG" --repo "$PUBLIC_REPO" --draft=false
           fi
-          echo "::notice::The Release already holds this zip."
 
-      # SDLC_AZURE_PAT is the SDLC team's rd.sdlc.platform account, a Feed Publisher on the feed.
-      - name: Push the package
-        env:
-          FEED_TOKEN: ${{ secrets.SDLC_AZURE_PAT }}
-        run: |
-          set -euo pipefail
-          dotnet nuget add source "$FEED" --name skill-feed --username az --password "$FEED_TOKEN" --store-password-in-clear-text
-          # The feed refuses a version twice, so a retry skips it; the next step checks its bytes.
-          dotnet nuget push "$NUPKG" --source skill-feed --api-key az --skip-duplicate
-
-      - name: Check both outlets publish the same zip
-        env:
-          GH_TOKEN: ${{ secrets.SKILL_PUBLIC_RELEASE_TOKEN }}
-          FEED_TOKEN: ${{ secrets.SDLC_AZURE_PAT }}
+      # Without a token, as a Service Studio build downloads them: a draft or a missing file fails here.
+      - name: Check the public download
         run: |
           set -euo pipefail
           name=$(basename "$ZIP")
-          mkdir -p published
-          gh release download "$TAG" --repo "$PUBLIC_REPO" --pattern "$name" --dir published --clobber
-          released=$(sha256sum "published/$name" | cut -d ' ' -f 1)
-
-          base=$(curl -fsSL -u "az:$FEED_TOKEN" "$FEED" | python3 -c '
-          import json, sys
-          print(next(r["@id"] for r in json.load(sys.stdin)["resources"] if r["@type"].startswith("PackageBaseAddress")))')
-          id=${PACKAGE_ID,,}
-          curl -fsSL -u "az:$FEED_TOKEN" -o published/package.nupkg "${base%/}/$id/$VERSION/$id.$VERSION.nupkg"
-          packaged=$(unzip -p published/package.nupkg "tools/$name" | sha256sum | cut -d ' ' -f 1)
-
-          if [ "$released" != "$SHA256" ] || [ "$packaged" != "$SHA256" ]; then
-            echo "::error::Expected $SHA256; the GitHub Release has $released, the package $packaged."
+          base="https://github.com/$PUBLIC_REPO/releases/download/$TAG"
+          mkdir -p public
+          curl -fsSL --retry 5 -o "public/$name" "$base/$name"
+          curl -fsSL --retry 5 -o "public/$name.sha256" "$base/$name.sha256"
+          released=$(sha256sum "public/$name" | cut -d ' ' -f 1)
+          listed=$(cut -d ' ' -f 1 "public/$name.sha256")
+          if [ "$released" != "$SHA256" ] || [ "$listed" != "$SHA256" ]; then
+            echo "::error::Expected $SHA256; the public zip hashes $released and its .sha256 says $listed."
             exit 1
           fi
-          echo "::notice::$TAG published: both outlets hold $SHA256"
+          echo "::notice::$TAG published: $SHA256"

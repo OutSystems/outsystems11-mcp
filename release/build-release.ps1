@@ -8,8 +8,8 @@
     version written into SKILL.md's metadata.version, and writes the zip's SHA-256 beside it. The
     files come from the tag, not the working tree, and entries are sorted and carry a fixed
     timestamp, so a tag gives the same content on any checkout. The compressed bytes can still
-    differ between operating systems and .NET versions, so the GitHub Release and the package
-    must carry the one zip this script built.
+    differ between operating systems and .NET versions, so the GitHub Release must carry the one
+    zip this script built: Service Studio builds download it and name its SHA-256.
 
 .EXAMPLE
     ./release/build-release.ps1 v2.0.0 out
