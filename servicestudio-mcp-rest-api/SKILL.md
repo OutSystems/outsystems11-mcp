@@ -351,12 +351,14 @@ If a call comes back with `validationMessages` containing a `type: "error"`
 entry (saved-but-invalid — see `servicestudio-mcp-oml`'s lambda-contract
 reference for the general outcome table), don't try to patch forward from the
 invalid state. Call `omlReset` (just `eSpaceName`) to discard the chain back to
-the last good merged module, fix the code, and re-run `applyModelApiCode`. This
+the last good merged module (it also ends the edit session), call
+`startOmlEditSession` again, fix the code, and re-run `applyModelApiCode`. This
 is the exact path that resolved both the Start/End trap and the URLPath trap in
 one round-trip each — cheaper than chasing a saved-but-invalid model forward.
 
 Once a run comes back clean (no `type: "error"` entries), finish with `omlMerge`
-(`eSpaceName` + the `mutatedOmlPath` from that clean run) as usual.
+(`eSpaceName` + the `mutatedOmlPath` from that clean run), then
+`endOmlEditSession`, as usual.
 
 ## 6. Verified live behaviour
 
@@ -421,7 +423,7 @@ merged (`omlMerge`), published (`omlPublish`) and called with `curl`.
 
 **MCP session notes for this build**
 
-- Service Studio 11.55.92 requires `createSessionToken` first and the token on
+- Service Studio 11.55.92 (MCP contract 1) requires `createSessionToken` first and the token on
   every call (`sessionToken` at top level, everything else under `input`).
   `runQuery`'s `query` goes **inside** `input` next to `eSpaceName`.
 - `IsPublic` / `IsIdentifier` are not queryable `runQuery` fields; use the
@@ -449,9 +451,11 @@ merged (`omlMerge`), published (`omlPublish`) and called with `curl`.
    `Header`, and the built-in exceptions (`AllExceptions`, `Database`,
    `Security`, `NotRegistered`, `Communication`) include nothing for "not
    found". What works (verified 2026-10-13): add the Forge component
-   **HTTPRequestHandler** as a reference of the module (a Service Studio step
-   — Manage Dependencies; check first with `runQuery`
-   `Root { References { Name } }`, it is often already there), then in each id-based method look the row up with
+   **HTTPRequestHandler** as a reference of the module (check first with
+   `runQuery` `Root { References { Name } }`, it is often already there; if not,
+   use `searchDependencyElements` and `addDependency` outside an edit session,
+   `servicestudio-mcp-oml` § 3.3, or on a server older than MCP contract 4 ask
+   the user to add it in Service Studio's Manage Dependencies), then in each id-based method look the row up with
    an aggregate (`FindX`, filter `X.Id = Id`), branch on `FindX.List.Empty`,
    and on the true branch call `HTTPRequestHandler.SetStatusCode` with
    `StatusCode = 404` and end on its **own** End node. Apply the same guard
@@ -472,7 +476,7 @@ merged (`omlMerge`), published (`omlPublish`) and called with `curl`.
    expose a structure with just the fields callers need and map in the flow.
 4. **Rehearse without merging.** `applyModelApiCode` only changes the
    in-memory chain; read it back (`getIntegrations`, `getValidationMessages`)
-   and finish with `omlReset` to leave the module untouched. Only `omlMerge`
+   and finish with `endOmlEditSession` to leave the module untouched. Only `omlMerge`
    and `omlPublish` touch the real module and the server.
 5. **Check the node flow after the apply.** A clean `validationMessages` array
    does not prove the flow shape. Read it back with `getIntegrations` and
@@ -486,10 +490,13 @@ merged (`omlMerge`), published (`omlPublish`) and called with `curl`.
    so create the base `IRestService` first (or `CreateIntegration` it in the
    same lambda). The header and detail entities must be `Public` and have
    their identifier set before their `CreateAction` / `UpdateAction` exist.
-8. **Smoke-test recipe.** The Service Studio MCP does not expose the
-   environment's host name. On macOS it is in
-   `~/Library/Application Support/OutSystems/ServiceStudio 11 XPlatform/Settings.xml`
-   (`<HostName>`). The URL shape is `https://<host>/<module>/rest/<Api>/<URLPath>`.
+8. **Smoke-test recipe.** The API is only reachable once the module is published.
+   Call `omlPublish` **only when the user asks to publish**; otherwise report the
+   change as not tested on the wire. `searchApps` returns the host name as
+   `environment`; if it answers `ENVIRONMENT_REQUIRED` or isn't available, follow
+   "Finding the host to test against" in the `servicestudio-mcp-oml` skill
+   (`reference/reactive-ui-creation.md` § 7).
+   The URL shape is `https://<host>/<module>/rest/<Api>/<URLPath>`.
    Order: read-only GETs first, then write cases that clean up after themselves
    (create → read back → delete), and failure-path writes (empty lines, unknown
    product, in-use delete) that should persist nothing — compare the list
