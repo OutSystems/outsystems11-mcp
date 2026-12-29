@@ -235,20 +235,26 @@ Two expression-language points that bite here:
   - `TotalCount` is Long Integer, like an aggregate's `Count`: pass `Agg.Count` as is
     (verified 2026-12-07, Service Studio 11.55.99). If the module's OutSystemsUI declares it
     as Integer, wrap it with `LongIntegerToInteger(...)`, or TrueChange warns.
-  - Wire the handler **and** its argument:
+  - Wire the handler **and** its argument. `onNavigate` is the screen action, with an Integer
+    input `NewStartIndex`:
     ```csharp
-    var h = pg.EventHandlers.First(x => x.Event.Name == "OnNavigate");
-    h.Handler = refresh;
-    h.SetArgumentValue(refresh.InputParameters.Named("NewStartIndex"), "NewStartIndex");
+    var h = pg.EventHandlers.Single(e => e.Event.Name == "OnNavigate");
+    h.Handler = onNavigate;
+    h.SetArgumentValue(onNavigate.InputParameters.Named("NewStartIndex"), "NewStartIndex");
     ```
-    The screen action takes `NewStartIndex` (Integer). Setting only `.Handler` saves clean and
-    validates, but page 2 never loads: the action runs with its default `NewStartIndex = 0`.
     The new start index is the event's own parameter, so the expression is the bare name
-    `NewStartIndex`. Verified live 2026-10-14: after the fix, page 2 showed "21 to 40 of 49".
-    Handle the page-change case in the browser, not just in `getValidationMessages`.
-    To fix an already-saved screen, re-resolve the instance by descending typed:
-    `screen.Widgets` → layout instance → `PlaceholdersContent` → `IIfWidget.FalseBranch.Widgets`
-    → container → `IMobileBlockInstanceWidget`, then `EventHandlers`.
+    `NewStartIndex`. What happens when you set only `.Handler` depends on the action's input:
+    - **Mandatory** (the default from `CreateInputParameter`): TrueChange reports the error
+      "Required Property Value" (`ArgumentRequiredExpression`).
+    - **Not mandatory:** it validates clean, but page 2 never loads, because the action runs
+      with its default `NewStartIndex = 0`. Only a page change in the browser shows this.
+
+    With the argument set, page 2 showed "21 to 40 of 49" (verified live 2026-10-14).
+  - To fix an already-saved screen, re-resolve the instance by descending typed, then use its
+    `EventHandlers`. The path depends on the screen. For example, with a layout and a list
+    inside an If: `screen.Widgets` → layout instance → `PlaceholdersContent` →
+    `IIfWidget.FalseBranch.Widgets` → container → `IMobileBlockInstanceWidget`. Without a
+    layout there is no `PlaceholdersContent` step.
 - **`Tabs`** ships with 3 fixed header/content items. Adding more by API was not verified;
   a button bar with one If panel per tab works.
 - **Upload widget.** It contains a default `Image` placeholder that renders as a large grey
@@ -312,23 +318,30 @@ pagination, [`Reactive_AddPopupBlock.cs`](../examples/Reactive_AddPopupBlock.cs)
 - **OSUI login screen:** `.login-screen` is the full-screen wrapper; the card is `form.login-form`.
   **Side menu:** `.app-menu-content` is already `position: fixed; top: 0; bottom: 0`, so don't add
   `min-height` to `.aside-navigation`. That wrapper spans the full width.
-- **Finding the host to test against.** The Service Studio MCP does not expose the
-  environment's host name. On macOS read `<HostName>` from
-  `~/Library/Application Support/OutSystems/ServiceStudio 11 XPlatform/Settings.xml`, then
-  open `https://<host>/<Module>/<Screen>` (verified 2026-10-14). This also works with the
-  built-in browser pane, not only `puppeteer-core`. Publish first (`omlPublish`); the browser
-  sees the live module only.
-- **Role-by-role checks with the built-in browser (verified 2026-10-14).** Many sample apps
-  have a "Sample Users" link on the Login screen that lists one user per role.
-  - Click it, then click a user; that signs in with no credentials typed.
+- **Finding the host to test against.** `searchApps` returns the host name as `environment`
+  (see [`module-discovery.md`](module-discovery.md)). If it answers `ENVIRONMENT_REQUIRED`, the
+  message names the hosts: ask the user which one. Then open `https://<host>/<Module>/<Screen>`.
+  - Only if `searchApps` isn't available, look in Service Studio's `Settings.xml`:
+    `~/Library/Application Support/OutSystems/ServiceStudio 11 XPlatform/` on macOS,
+    `%LOCALAPPDATA%\OutSystems\ServiceStudio 11 XPlatform Stable\` on Windows. The file holds many
+    `<HostName>` elements (recent modules and saved environments), often for several hosts, so
+    don't take the first one: list the distinct hosts and ask the user which one.
+  - The browser sees only the published module. Publish with `omlPublish` **only when the user
+    asks to** (SKILL.md § 3.2). If it returns `blocked`, the user hasn't allowed publishing: ask
+    them to publish from Service Studio. Without a publish, report the change as not verified live.
+- **Role-by-role checks (optional; verified 2026-10-14).** This needs a browser your agent can
+  drive, and an app whose Login screen has a "Sample Users" link that lists one user per role, as
+  some sample apps do.
+  - Click the link, then click a user; that signs in with no credentials typed.
   - To switch user, open the side menu (hamburger, top left) and click the logout icon next to
     the user name at the bottom, then repeat.
   - An anonymous visit to a role-restricted screen redirects to `/<Module>/Login`.
   - A signed-in user who lacks the role goes to `InvalidPermissions`; sample users usually all
     hold some role, so that case may be untestable. Confirm the screen's `Roles` through a
     throw-probe (`foreach (var r in scr.Roles) s += r.Name + ","`) and say so in the report.
-  - Read results with `javascript_tool` on `document.body.innerText` (for example a regex for
-    `\d+ to \d+ of \d+ items`) rather than screenshots; OSUI list text is in the DOM.
+  - If your browser tool can run JavaScript, read results from `document.body.innerText` (for
+    example with a regex for `\d+ to \d+ of \d+ items`) rather than from screenshots; OSUI list
+    text is in the DOM.
 - **Screenshot loop:** use `puppeteer-core` with the locally installed Chrome. Log in by clicking
   the Login button; pressing Enter doesn't submit the OSUI login form. Pass credentials through
   environment variables. The app scrolls inside a container rather than the window, so scroll that
