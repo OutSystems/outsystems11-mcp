@@ -331,6 +331,15 @@ messages for the in-memory model** — so you can build an edit, throw at the
 end, and read what TrueChange *would* say before committing it. Full
 template: [`../examples/ProbeModelWithException.cs`](../examples/ProbeModelWithException.cs).
 
+**Probing a referenced module for a block:** filter its flows' nodes with `IMobileBlockSignature`, not
+`IMobileBlock`. The local type matches nothing in a referenced module such as `OutSystemsUI`, so the
+probe returns an empty list instead of an error. Filter before you read `Name`:
+`IMobileFlowNodeSignature` has none.
+
+```csharp
+foreach (var b in flow.Nodes.OfType<OutSystems.Model.UI.Mobile.IMobileBlockSignature>()) s += b.Name + ",";
+```
+
 ### Typed replacements for old reflection recipes (all verified live 2026-09-30)
 
 | Old recipe | Typed replacement |
