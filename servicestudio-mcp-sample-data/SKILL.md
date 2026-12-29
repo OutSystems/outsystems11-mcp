@@ -79,7 +79,7 @@ Timer     Bootstrap<X>  Action, Schedule = "WhenPublished", TimeoutInMinutes = 2
 
 - **Resource.** `CreateResource(byte[], name)` embeds the file in the module; the
   sandbox accepts `Convert.FromBase64String` (a 3–6 KB workbook is 4–8k base64
-  characters). Reference it as `Resources.<name with . replaced by _>.Content`
+  characters; for MCP contract 6 see gotcha 9). Reference it as `Resources.<name with . replaced by _>.Content`
   (`SampleOrders.xlsx` → `Resources.SampleOrders_xlsx.Content`).
 - **Structures.** Attribute names must equal the header cells. Use the matching
   type (text with a length, integer, decimal, …); the node's `DataType` is
@@ -167,7 +167,8 @@ value.
    invalid: `ParserUnexpectedElement: Syntax error caused by unexpected '('
    element in expression`, once per assignment.
 3. **A saved-but-invalid chain is not mergeable.** `validationMessages` with
-   `type: "Error"` → `omlReset` (just `eSpaceName`), fix, re-apply.
+   `type: "Error"` → `omlReset` (just `eSpaceName`; it also ends the edit
+   session), `startOmlEditSession`, fix, re-apply.
 4. **Guard and loop wiring.** The guard's false branch needs its own End node;
    a For Each needs `CycleTarget = <first body node>` and the last body node's
    `Target = <the For Each>`; the node after the loop hangs off the For Each's
@@ -182,13 +183,23 @@ value.
 8. **Don't count on seeing the data in Service Studio.** The timer runs on the
    server after publish and the Model API can't read rows. See § 6.
 
+9. **Static calls and MCP contract 6.** The generator uses
+   `Convert.FromBase64String` and `Tuple.Create`. From contract 6 the sidecar
+   rejects static calls that aren't on its allow-list (`servicestudio-mcp-oml`
+   § 1.1), and the docs don't say whether these two are on it; not yet tested on
+   a contract 6 server. If a `restrictionErrors:` line rejects them, replace them
+   with `new byte[] { … }` and `new Tuple<…>(…)`: both were probed on contract 3
+   (11.55.101, 2026-12-23) and give the same result.
+
 ## 6. Verify it worked
 
-1. Apply the generated lambda. Expect an empty `exceptionMessage` and no
+1. `startOmlEditSession` on the module, then apply the generated lambda. Expect an empty `exceptionMessage` and no
    `type: "Error"` entries (the only messages should be your module's existing
    warnings). Read back with `getServerAction`. For a rehearsal stop here and
-   `omlReset` — nothing touches the real module until `omlMerge`.
-2. `omlMerge` with the last clean `mutatedOmlPath`, then `omlPublish`. The
+   `endOmlEditSession`, which discards the edits: nothing touches the real module
+   until `omlMerge`.
+2. `omlMerge` with the last clean `mutatedOmlPath`, check `merged: true`, then
+   `endOmlEditSession`. `omlPublish` only if the user asked to publish. The
    `WhenPublished` timer runs as part of publishing.
 3. Read the rows over HTTP. Add a **temporary** read-only REST API for the
    tables (the List recipe in `servicestudio-mcp-rest-api`), publish, `curl` it.
