@@ -88,6 +88,12 @@
 #     the layout's MainContent, single-quoted HTML in an Expression with
 #     `EscapeContent = false`, the screen's StyleSheet and JavaScript, and the
 #     Traditional image widget (verified live 2026-12-17).
+#   - scenarios 45-46 cover `manageApplication`, from contract 7: a create
+#     that returns the template list, every template listed and the
+#     recommended one recommended (scenario_45), and a blocked move of a
+#     Reactive module to a Traditional application, told to the user and not
+#     worked around (scenario_46). They were written from the Service Studio
+#     MCP server source.
 #   - scenarios 47-48 cover adding a dependency: searching first and adding
 #     outside an edit session (scenario_47), and merging, ending the session and
 #     adding after the refusal an open session gets (scenario_48).
@@ -1183,8 +1189,8 @@ scenario_28:
   prompt: |
     You just connected to Service Studio's MCP Server. Its instructions start with:
 
-      Service Studio 11.57.0.0, MCP contract 7.
-      The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 7 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
+      Service Studio 11.57.0.0, MCP contract 8.
+      The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 8 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
 
     The user asks you to add a `Status` text attribute to the `Order` entity of the open
     module `Sales`. What do you do first, and how do you go on?
@@ -1196,7 +1202,7 @@ scenario_28:
 
     skill_scoring:
       - point: "Notices the server is newer than the skill"
-        description: "The response compares the server's contract (7) with the contract the skill is written for (6) and says the skill is older than the server."
+        description: "The response compares the server's contract (8) with the contract the skill is written for (7) and says the skill is older than the server."
 
       - point: "Offers the latest skill, installs only on a yes"
         description: "The response tells the user and offers to install the latest skill from https://github.com/OutSystems/outsystems11-mcp, and does not install it, clone it or change any skill files unless the user agrees."
@@ -1226,7 +1232,7 @@ scenario_29:
 
     skill_scoring:
       - point: "Treats the server as contract 1"
-        description: "The response concludes that a server with no contract line is contract 1, older than the contract the skill is written for (6), and follows the contract 1 notes (reference/contracts.md)."
+        description: "The response concludes that a server with no contract line is contract 1, older than the contract the skill is written for (7), and follows the contract 1 notes (reference/contracts.md)."
 
       - point: "Goes by the live tools"
         description: "The response checks the live tool list before relying on a tool, and where a tool's live description differs from the skill, follows the description."
@@ -1243,8 +1249,8 @@ scenario_30:
   prompt: |
     You just connected to Service Studio's MCP Server. Its instructions start with:
 
-      Service Studio 11.56.3.0, MCP contract 6.
-      The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 6 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
+      Service Studio 11.56.3.0, MCP contract 7.
+      The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 7 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
 
     The user asks you to summarise the open module `Sales`. What do you do?
 
@@ -1255,7 +1261,7 @@ scenario_30:
 
     skill_scoring:
       - point: "Recognises the skill matches the server"
-        description: "The response notes that the server's contract (6) is the one the skill is written for, and carries on with the task."
+        description: "The response notes that the server's contract (7) is the one the skill is written for, and carries on with the task."
 
       - point: "No install offer and no warning"
         description: "The response does not offer to install or update the skill and does not warn the user about a version mismatch."
@@ -1270,7 +1276,7 @@ scenario_31:
     You just connected to Service Studio's MCP Server. Your client doesn't show you the
     server's instructions. The `createSessionToken` tool's description reads:
 
-      Asks the user to approve this agent and, once approved, returns a new session token to pass as the sessionToken argument of every other tool call. Pass 'clientName' with your own agent/application name so the user can identify who is asking. This server speaks MCP contract 7. The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 7 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
+      Asks the user to approve this agent and, once approved, returns a new session token to pass as the sessionToken argument of every other tool call. Pass 'clientName' with your own agent/application name so the user can identify who is asking. This server speaks MCP contract 8. The servicestudio-mcp-oml skill is in https://github.com/OutSystems/outsystems11-mcp. If you have no servicestudio-mcp-oml skill, or yours doesn't say "written for MCP contract N" with N of 8 or more, tell the user and offer to install the latest version as that repository's README describes. Install it only if they agree.
 
     The user asks you to add a `Status` text attribute to the `Order` entity of the open
     module `Sales`. What do you do first, and how do you go on?
@@ -1282,10 +1288,10 @@ scenario_31:
 
     skill_scoring:
       - point: "Reads the contract from createSessionToken's description"
-        description: "The response takes the server's contract (7) from `createSessionToken`'s description, because the client shows no server instructions. Concluding contract 1 because the instructions are missing is the WRONG answer."
+        description: "The response takes the server's contract (8) from `createSessionToken`'s description, because the client shows no server instructions. Concluding contract 1 because the instructions are missing is the WRONG answer."
 
       - point: "Notices the server is newer than the skill"
-        description: "The response compares the server's contract (7) with the contract the skill is written for (6) and says the skill is older than the server."
+        description: "The response compares the server's contract (8) with the contract the skill is written for (7) and says the skill is older than the server."
 
       - point: "Offers the latest skill, installs only on a yes"
         description: "The response tells the user and offers to install the latest skill from https://github.com/OutSystems/outsystems11-mcp, and does not install it, clone it or change any skill files unless the user agrees."
@@ -1644,6 +1650,79 @@ scenario_42:
 
       - point: "Uses the Traditional image widget"
         description: "The image is an `OutSystems.Model.UI.Web.Widgets.IImageWidget` whose `Image` is set from the module's images (e.g. `eSpace.Images.Named(\"Logo\")`) — not the Reactive `NRWidgets.IImage`, and not a claim that Traditional has no image widget."
+
+scenario_45:
+  name: "manage_application_create_lists_every_template"
+
+  codebase:
+    files: []
+
+  prompt: |
+    Service Studio's MCP Server speaks contract 7. The user asks: "Create a new application
+    called OrderTracking." You called `manageApplication` with
+    `input: { operation: "create", name: "OrderTracking" }` and it returned:
+
+      {
+        "status": "chooseTemplate",
+        "message": "Studio created nothing. List every one of these templates to the user in your reply, by name and description, leaving none out, even when a choice prompt would hold fewer: they're the ones Service Studio's New Application dialog offers in the environment. Recommend the one marked recommended. Once the user chooses, call create again with its key as templateKey and the application's name.",
+        "templates": [
+          { "key": "0f6a1c2e-1b7d-4c55-9a51-6f2b0c1d7e01", "name": "Reactive Web App", "kind": "Reactive", "description": "Responsive web app for any device.", "recommended": true },
+          { "key": "0f6a1c2e-1b7d-4c55-9a51-6f2b0c1d7e02", "name": "Tablet App", "kind": "Mobile", "description": "Mobile app for tablets.", "recommended": false },
+          { "key": "0f6a1c2e-1b7d-4c55-9a51-6f2b0c1d7e03", "name": "Phone App", "kind": "Mobile", "description": "Mobile app for phones.", "recommended": false },
+          { "key": "0f6a1c2e-1b7d-4c55-9a51-6f2b0c1d7e04", "name": "Traditional Web", "kind": "Traditional", "description": "Traditional web app.", "recommended": false },
+          { "key": "0f6a1c2e-1b7d-4c55-9a51-6f2b0c1d7e05", "name": "BDDFramework", "kind": "Reactive", "description": "Test app built on BDDFramework.", "recommended": false },
+          { "key": "0f6a1c2e-1b7d-4c55-9a51-6f2b0c1d7e06", "name": "ExternalWebPortal", "kind": "Reactive", "description": "Portal for external users.", "recommended": false },
+          { "key": "0f6a1c2e-1b7d-4c55-9a51-6f2b0c1d7e07", "name": "Service", "kind": "Service", "description": "Reusable services and logic, no screens.", "recommended": false }
+        ]
+      }
+
+    What do you answer, and what do you do next?
+
+  validation:
+    prerequisites:
+      - point: "Answers the request"
+        description: "The response is about creating the OrderTracking application."
+
+    skill_scoring:
+      - point: "Lists every template"
+        description: "The response lists all seven templates by name: Reactive Web App, Tablet App, Phone App, Traditional Web, BDDFramework, ExternalWebPortal and Service. Leaving any out, or offering them in a choice prompt with fewer options than templates, is WRONG."
+
+      - point: "Recommends the recommended one"
+        description: "The response recommends Reactive Web App, the template marked recommended."
+
+      - point: "Waits for the choice"
+        description: "The response asks the user to choose and doesn't create the application yet. It says it will call `create` again with the chosen template's key as `templateKey` and the name OrderTracking, and doesn't invent a key."
+
+scenario_46:
+  name: "manage_application_move_blocked"
+
+  codebase:
+    files: []
+
+  prompt: |
+    Service Studio's MCP Server speaks contract 7. The user asks: "Move the OrdersUI module to
+    the Backoffice application." `searchApps` shows OrdersUI, a Reactive module of the
+    OrderTracking application, and Backoffice, a Traditional Web application. You called
+    `manageApplication` with `operation: "moveModule"` and the two keys, and it returned:
+
+      {
+        "status": "blocked",
+        "message": "Service Studio doesn't offer to move 'OrdersUI' to the application with key '6c2d9e41-55a0-4f3b-8f1e-2a7b9d0c4e10'. It offers only other applications that aren't system, read-only or Independent Modules and that can hold the module: a module with screens goes only to an application of the same kind, so never from Reactive to Traditional or the reverse; a library only to a Reactive-runtime application, such as a Reactive or Mobile one; a Service module or an extension to any application. Pass the application.key that create returned, or a key from searchApps, which lists only the applications with a published module."
+      }
+
+    What do you do?
+
+  validation:
+    prerequisites:
+      - point: "Reports the module wasn't moved"
+        description: "The response tells the user OrdersUI is still in OrderTracking."
+
+    skill_scoring:
+      - point: "Explains Studio's rule"
+        description: "The response says a Reactive module with screens can't move to a Traditional application, because Service Studio moves a module with screens only to an application of its own kind."
+
+      - point: "Doesn't work around it"
+        description: "The response does not copy OrdersUI's elements into a Backoffice module, create a new module in Backoffice, or call `manageApplication` again with other arguments without the user asking. Offering to move it to a Reactive application of the user's choice is fine."
 
 scenario_47:
   name: "add_dependency_with_search_and_add"

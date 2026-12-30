@@ -6,15 +6,15 @@ description: >-
   `.oml` module via the `applyModelApiCode` MCP tool. Covers the full-lambda
   contract, the Model API surface (entities, attributes, screens, server /
   client actions, structures, roles), the sandbox, the edit session that
-  chains edits, the camelCase tool catalogue, the session token + `input`
-  envelope, and the host-only `omlReset` / `omlMerge` / `refreshReferences`
-  / `omlPublish` tools. Use when calling `applyModelApiCode`, working with the
+  chains edits, the camelCase tool catalogue, and the host-only `omlReset`,
+  `omlMerge`, `refreshReferences`, `omlPublish` and `manageApplication`
+  tools. Use when calling `applyModelApiCode`, working with the
   Service Studio MCP oml tools, editing an open module or `.oml`, writing
   Model API code, or adding an entity / attribute. Also use for read-only
   questions about an O11 module through Service Studio MCP, such as who
   created or last changed a screen, block, action or entity ("changed by",
   "modified by", "last edited", "who touched"). Design-time only, not for
-  runtime platform debugging. This skill is written for MCP contract 6.
+  runtime platform debugging. This skill is written for MCP contract 7.
 metadata:
   version: 0.0.0-dev
 ---
@@ -35,7 +35,7 @@ differs from ODC's published examples in one important way (see § 1).
 
 > **Beta Feature (write tools).** The write capabilities this skill teaches — mutating
 > `applyModelApiCode` lambdas, `startOmlEditSession`, `endOmlEditSession`, `omlMerge`,
-> `omlReset`, `refreshReferences`, `addDependency`, `omlPublish` and `omlClone` — are a Beta Feature: a non-final OutSystems capability provided to collect
+> `omlReset`, `refreshReferences`, `addDependency`, `omlPublish`, `omlClone` and `manageApplication` — are a Beta Feature: a non-final OutSystems capability provided to collect
 > customer feedback. They can change significantly, including through breaking changes, or be
 > discontinued. **The first time you use a write tool in a conversation, tell the user it's a
 > Beta Feature and share https://www.outsystems.com/legal/beta-features-agreement.** The read tools are Generally Available and need no notice.
@@ -48,6 +48,7 @@ differs from ODC's published examples in one important way (see § 1).
 - [When to Use](#when-to-use)
 - [§ 0 — Contract check, session token and argument envelope](#0-contract-check-session-token-and-argument-envelope)
 - [§ 0.1 — Choosing the module: `eSpaceName`, opening and closing](#01-choosing-the-module-espacename-opening-and-closing)
+- [§ 0.2 — Creating and changing applications: `manageApplication`](#02-creating-and-changing-applications-manageapplication)
 - [§ 1 — The full-lambda contract](#1-the-full-lambda-contract--read-this-first)
 - [§ 1.1 — The code sandbox](#11-the-code-sandbox)
 - [§ 2 — Reading before writing](#2-reading-before-writing)
@@ -76,6 +77,8 @@ differs from ODC's published examples in one important way (see § 1).
 - Finding, opening, cloning or closing a module through Service Studio MCP
   (`searchApps`, `openModule`, `omlClone`, `closeModule`).
 - Adding a reference to another module (`searchDependencyElements`, `addDependency`).
+- Creating, changing or deleting applications, and adding, moving or deleting
+  their modules (`manageApplication`, § 0.2).
 - Answering who created or last changed an element, and when (§ 2, "Who changed
   it").
 - Writing C# Model API code — entities, attributes, screens, server / client
@@ -94,7 +97,7 @@ differs from ODC's published examples in one important way (see § 1).
 
 ## 0. Contract check, session token and argument envelope
 
-**This skill is written for MCP contract 6.** The first line of the server's instructions names the
+**This skill is written for MCP contract 7.** The first line of the server's instructions names the
 server's contract: `Service Studio <version>, MCP contract <N>.` Compare it with 6:
 
 - **6:** carry on.
@@ -164,14 +167,81 @@ that isn't open. Later contract 1 builds have some of these tools: see
    On `cloned: false`, tell the user the `message`; a protected module has to be cloned by
    the developer in Service Studio. Servers before contract 5 have no `omlClone`: ask the
    user to clone the module in Service Studio.
-5. **Close what you opened or cloned** with `closeModule` (`eSpaceName` = its `tabId`) when
-   you are done, and before opening more in a long task, because a window holds 12 tabs. It
-   refuses a module the user opened. After a merge, tell the user first that Studio will ask
-   them to save. For a clone, Studio may offer Upload instead of Save, and Don't Save on a
-   clone that was never saved or uploaded deletes it, with any changes you merged: say so
-   too. On `status: "closing"`, call again; `message` says what Studio is waiting for.
+5. **Close what you opened or cloned**, including a tab `manageApplication` opened (§ 0.2), with
+   `closeModule` (`eSpaceName` = its `tabId`) when you are done, and before opening more in a long
+   task, because a window holds 12 tabs. It refuses a module the user opened. After a merge, tell
+   the user first that Studio will ask them to save. For a clone, Studio may offer Upload instead of
+   Save, and Don't Save on a clone that was never saved or uploaded deletes it, with any changes you
+   merged: say so too. On `status: "closing"`, call again; `message` says what Studio is waiting
+   for.
 
 Statuses, refusals, waits and errors: [`reference/module-discovery.md`](reference/module-discovery.md).
+
+## 0.2 Creating and changing applications: `manageApplication`
+
+From contract 7. A server without `manageApplication` can't do this over MCP: ask the user to make
+the change in Service Studio's Applications screen.
+
+`manageApplication` does what Service Studio's Applications screen does, **only when the user asks
+for the change**. Pass `operation` and only the arguments it takes, inside `input`:
+
+| `operation` | Arguments | What it does |
+|---|---|---|
+| `create` | `name`, `templateKey`; optional `description`, `primaryColor` | Creates the application, with no modules |
+| `edit` | `appKey` and at least one of `name`, `description`, `primaryColor`, `iconPath` | Changes the application's details |
+| `delete` | `appKey` | Deletes an application that has no modules |
+| `addModule` | `appKey`; optional `moduleName`, `moduleType` (`Blank`, `Library` or `Service`) | Creates a module and opens it in a new tab |
+| `deleteModule` | `moduleKey` | Deletes a published module, not an extension |
+| `moveModule` | `moduleKey`, `targetAppKey` | Moves a module to another application |
+| `setHomeModule` / `unsetHomeModule` | `moduleKey` / `appKey` | Sets or clears the application's home module |
+
+- **Create in two calls.** Call `create` without `templateKey` first: it changes nothing and returns
+  `status: "chooseTemplate"` with `templates` (`key`, `name`, `kind`, `description`, `recommended`),
+  the templates Service Studio's New Application dialog offers in that environment. List **every**
+  one to the user in your reply, even when a choice prompt would hold fewer, and recommend the one
+  with `recommended: true`. Then call `create` again with the chosen `key` as `templateKey` and the
+  application's `name`. Never invent a template key: an unknown one returns the templates again.
+- **Keys.** `appKey` and `targetAppKey` take the `application.key` that `create` returned, or an
+  application key from `searchApps`, which lists only applications with a published module.
+  `moduleKey` takes a module key from `searchApps`. A module `addModule` creates reaches the server,
+  and `searchApps`, only once it's published.
+- **Statuses.** On `done`, `application` has the application's key when it still exists, and
+  `module`, when the change opened or used a tab, is that tab's `listOpenModules` row: pass
+  `module.tabId` as `eSpaceName`, and close a tab it opened, such as `addModule`'s new module or the
+  home module `edit` opened, with `closeModule` once you are done with it (§ 0.1). `blocked` changed
+  nothing, and `message` says why: a Production environment, a busy Studio or a window that changed
+  during the call (a later call can succeed), a system, read-only or protected application or
+  module, a license without Mobile for a Mobile application or module, a name already in use, or a
+  change Service Studio doesn't offer. `addModule` is also blocked when the new module needs a more
+  recent Service Studio: tell the user to upgrade.
+- **Errors.** When the user's roles in the environment have "Change with OutSystems MCP" off, the
+  call fails with `MCP_PERMISSION_DENIED` before changing anything. When the server refuses the
+  change, for example because the user's role doesn't allow it, it fails with
+  `SERVER_REQUEST_FAILED` and the server's reason. `primaryColor` is `#` and six hex digits, such as
+  `#1068EB`; `create` without it picks one of Service Studio's application colors, as the New
+  Application dialog does. `iconPath` must be the full path of a PNG, JPG or GIF on a drive of this
+  computer, not a network share, of at most 512 KB and 4096 x 4096 pixels. Any other color or icon
+  fails with `INVALID_ARGUMENT`. Tell the user what `message` says.
+- **What Studio allows.** `moveModule` moves a module only to an application Studio's Move dialog
+  offers: a module with screens to an application of its own kind (never between Reactive and
+  Traditional), a library to a Reactive-runtime application, a Service module or an extension to
+  any. Deleting or moving out an application's last module deletes the application. **Independent
+  Modules** can't be edited, deleted or given new modules, but its modules can be deleted or moved
+  to an application. A module that isn't published yet moves only in Studio, and can't be deleted or
+  made the home module until it's published. Apart from calling again after a busy Studio, don't
+  work around a `blocked` result: tell the user.
+- **After a move.** When the moved module is a Mobile one with a public screen or block, or a
+  reference to one, `message` asks to publish the module and its consumers, as Service Studio warns
+  the developer. Tell the user, and publish only if they ask.
+- **After `edit`.** When the change has to reach the running app, such as a new primary color,
+  Studio opens the home module and sets the color in its theme. Tell the user it needs publishing,
+  and publish it with `omlPublish` only if they ask. When `message` says the theme didn't get the
+  new color, because the home module wasn't open yet or its tab was closing or busy, call `edit`
+  again with the same `primaryColor` once it's open: it sets the color in a theme that doesn't
+  have it yet.
+- **No edit session.** It changes the server and Studio's tabs, not a module's working copy, so
+  call it outside an edit session. When Studio's windows are logged in to several environments,
+  pass `environment`, as for `searchApps`.
 
 ## 1. The full-lambda contract — read this first
 
@@ -987,7 +1057,7 @@ O11 BPT use [`examples/AddProcessWithHumanActivity.cs`](examples/AddProcessWithH
 | Full-lambda contract, what the host does with `code`, earlier-release CS0103 trap, silent no-op | [`reference/lambda-contract.md`](reference/lambda-contract.md) |
 | Naming gotchas (eSpace vs Module, IMobile* vs UI, Signature types) | [`reference/model-api-tips.md`](reference/model-api-tips.md) |
 | Model API namespace catalogue | [`reference/model-api-summary.md`](reference/model-api-summary.md) |
-| MCP tool surface (`applyModelApiCode`, the `get*` read tools, `runQuery`, `listOpenModules`, `getValidationMessages`, host-only `omlReset`, `omlMerge`, `addDependency` and `searchDependencyElements`) | [`reference/verb-reference.md`](reference/verb-reference.md) |
+| MCP tool surface (`applyModelApiCode`, the `get*` read tools, `runQuery`, `listOpenModules`, `getValidationMessages`, host-only `omlReset`, `omlMerge`, `addDependency`, `searchDependencyElements` and `manageApplication`) | [`reference/verb-reference.md`](reference/verb-reference.md) |
 | Choosing `eSpaceName` (`tabId` / `key` / `name`, `MODULE_AMBIGUOUS`), `listOpenModules`, `searchApps`, `openModule` / `omlClone` / `closeModule` statuses, waits and refusals, early contract 1 builds' `listApps` | [`reference/module-discovery.md`](reference/module-discovery.md) |
 | MCP contract numbers, and what differs on a server older than this skill's contract | [`reference/contracts.md`](reference/contracts.md) |
 | Session pointer mechanics, `omlReset`, `omlMerge`, `mutatedOmlPath` | [`reference/mcp-session-pointer.md`](reference/mcp-session-pointer.md) |
@@ -1025,7 +1095,7 @@ Server. Start with [`integration-examples/01-add-entity-via-mcp.md`](integration
 The MCP host wraps the bundled sidecar's verbs and adds the
 host-only `createSessionToken`, `listOpenModules`, `searchApps`, `openModule`,
 `omlClone`, `closeModule`, `searchDependencyElements`, `omlReset`, `omlMerge`, `refreshReferences`,
-`addDependency` and `omlPublish` tools.
+`addDependency`, `omlPublish` and `manageApplication` tools.
 Current gaps:
 
 - **The generated [`docs/`](docs/) miss the O11 process (BPT) API.** It exists

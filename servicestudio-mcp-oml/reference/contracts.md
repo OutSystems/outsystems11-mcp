@@ -10,7 +10,7 @@ field whose meaning changed. This skill is written for one contract, named in
 The first line of the server's instructions names it:
 
 ```
-Service Studio <version>, MCP contract 6.
+Service Studio <version>, MCP contract 7.
 ```
 
 The second line says where to get the latest skill (`https://github.com/OutSystems/outsystems11-mcp`)
@@ -22,13 +22,21 @@ Install it only if the user agrees. It loads in the next new session.
   description says the same: `This server speaks MCP contract <N>.`, then the skill pointer. On
   contract 1 it says neither.
 
+## Contract 6
+
+Releases from the first one that reports contract 6 until the first one that reports contract 7.
+They work as this skill describes, except that they have no `manageApplication`: applications can't
+be created, changed or deleted over MCP there, nor their modules added, moved or deleted. Ask the
+user to do it in Service Studio's Applications screen ([`SKILL.md`](../SKILL.md) § 0.2).
+
 ## Contract 5
 
 Releases from the first one that reports contract 5 until the first one that reports contract 6.
 Service Studio 11.55.102 is the first release that reports contract 5.
-They work as this skill describes, except that they don't check the C# subset in
-[`SKILL.md`](../SKILL.md) § 1.1, so `for` loops, local functions, `try`/`catch` and the rest compile
-there. Code written for the subset runs unchanged on them, so write it that way on every release.
+Everything in [Contract 6](#contract-6) applies to these builds too, and so does this difference:
+they don't check the C# subset in [`SKILL.md`](../SKILL.md) § 1.1, so `for` loops, local functions,
+`try`/`catch` and the rest compile there. Code written for the subset runs unchanged on them, so
+write it that way on every release.
 
 ## Contract 4
 

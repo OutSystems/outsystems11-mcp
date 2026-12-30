@@ -19,7 +19,7 @@ module.
 
 ## 0. Contract check, session token and argument envelope
 
-**Check the MCP contract first.** This skill is **written for MCP contract 6**. The first line
+**Check the MCP contract first.** This skill is **written for MCP contract 7**. The first line
 of the server's instructions says `Service Studio <version>, MCP contract <N>.` If N is higher,
 the second line says where to get the latest skill: tell the user, offer to install it, and install
 it only if they agree. If N is lower or the line is missing (contract 1), follow
@@ -61,7 +61,7 @@ contract 1.
    (`ToTheRightOf` the rightmost one). A new UI flow node starts on top of the previous one.
 
 > **Beta Feature.** The write tools (mutating `applyModelApiCode` lambdas, `startOmlEditSession`,
-> `endOmlEditSession`, `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish`, `omlClone`) are a Beta Feature. The first time you use
+> `endOmlEditSession`, `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish`, `omlClone`, `manageApplication`) are a Beta Feature. The first time you use
 > one in a conversation, tell the user and share https://www.outsystems.com/legal/beta-features-agreement. Read tools are Generally Available.
 
 ## 1. The full-lambda contract — read this first
@@ -186,6 +186,7 @@ last merge returned `merged: true`, or to discard the changes, call `endOmlEditS
 (`input: { eSpaceName }`).
 
 - **`merged: false` ("The merge failed. See the log for details.")**: the reason is only in a Service Studio dialog. Ask the user what it says, `endOmlEditSession` and `startOmlEditSession` again, re-apply without the cause, and merge the new path. Never set `Theme.IconLibrary`: contract 1 builds can reject the whole merge (`servicestudio-mcp-oml/reference/contracts.md`). Editing the theme stylesheet is fine, and the sidecar's `InvalidIconLibrary` error it causes is expected; merge anyway (SKILL.md § 3.1).
+- **Change applications only when the user asks, with `manageApplication`** (contract 7 and later). Call `create` without `templateKey` first and list every template it returns, then call it again with the user's choice. A `blocked` result changed nothing: tell the user, don't work around it, though after a busy Studio a later call can succeed. Close a tab it opened with `closeModule` when you are done (SKILL.md § 0.2).
 - **Secret site properties**: reads leave out their default value, and `omlMerge` never merges one you set: it still returns `merged: true`, and `message` names the property. Tell the user its value is set in Service Center; never turn Is secret off to set it. If you mark a site property as Secret, the merge removes its default and `message` says so; tell the user. If `omlPublish`'s `reason` says a secret site property still has a Default Value, tell the user to remove it in Service Studio; don't change Is secret yourself (SKILL.md § 3.1).
 - **`refreshReferences`** (`input: { eSpaceName }` and an optional `producers` list of module
   names, plus the token) refreshes all references like Manage Dependencies → Refresh All, or, with

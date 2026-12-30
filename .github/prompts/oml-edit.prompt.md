@@ -14,7 +14,7 @@ share https://www.outsystems.com/legal/beta-features-agreement.
 
 Do this for the request below:
 
-0. **Contract.** This skill is **written for MCP contract 6**; the first line of the server's
+0. **Contract.** This skill is **written for MCP contract 7**; the first line of the server's
    instructions names the server's (if you can't see them, `createSessionToken`'s description
    says the same). If it's higher, offer the user the latest skill from the repository the second line names, and install
    it only if they agree. If it's lower or missing, follow

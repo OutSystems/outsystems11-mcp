@@ -6,7 +6,7 @@ This workspace authors OutSystems 11 apps by mutating the **currently open
 work is design-time OML mutation via the `applyModelApiCode` tool.
 
 > **Beta Feature.** The write tools (mutating `applyModelApiCode` lambdas, `startOmlEditSession`,
-> `endOmlEditSession`, `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish`, `omlClone`) are a Beta Feature. The first time you use
+> `endOmlEditSession`, `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish`, `omlClone`, `manageApplication`) are a Beta Feature. The first time you use
 > one in a conversation, tell the user and share https://www.outsystems.com/legal/beta-features-agreement. Read tools are Generally Available.
 
 Full contract and reference material live in **`servicestudio-mcp-oml/`**. Consult
@@ -16,7 +16,7 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
 
 ## Contract check, session token and argument envelope
 
-- **Check the MCP contract first.** This skill is **written for MCP contract 6**. The first
+- **Check the MCP contract first.** This skill is **written for MCP contract 7**. The first
   line of the server's instructions says `Service Studio <version>, MCP contract <N>.` If N is
   higher, the second line says where to get the latest skill: tell the user, offer to install
   it, and install it only if they agree. If N is lower or the line is missing (contract 1),
@@ -127,6 +127,7 @@ condensed restatement; `SKILL.md` wins if they ever disagree.
   Studio's Compare-and-Merge window, then `endOmlEditSession`. Skip the merge only for
   read-only tasks or when nothing saved.
 - **`merged: false` ("The merge failed. See the log for details.")**: the reason is only in a Service Studio dialog. Ask the user what it says, `endOmlEditSession` and `startOmlEditSession` again, re-apply without the cause, and merge the new path. Never set `Theme.IconLibrary`: contract 1 builds can reject the whole merge (`servicestudio-mcp-oml/reference/contracts.md`). Editing the theme stylesheet is fine, and the sidecar's `InvalidIconLibrary` error it causes is expected; merge anyway (SKILL.md § 3.1).
+- **Change applications only when the user asks, with `manageApplication`** (contract 7 and later). Call `create` without `templateKey` first and list every template it returns, then call it again with the user's choice. A `blocked` result changed nothing: tell the user, don't work around it, though after a busy Studio a later call can succeed. Close a tab it opened with `closeModule` when you are done (SKILL.md § 0.2).
 - **Call `refreshReferences` outside an edit session** — inside one it ends a
   session with unmerged edits, or leaves the working copy without the refreshed
   references (SKILL.md § 3.2). **`omlPublish` only when

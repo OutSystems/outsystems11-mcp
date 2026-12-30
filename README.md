@@ -28,7 +28,7 @@ Years of logic, entities, and integrations shouldn't sit frozen in the platform.
 | Capability | Status | What it covers |
 | --- | --- | --- |
 | **Read** | **Generally Available (GA)** | Every read tool — `getDataModel`, `getScreen`, `getServerAction`, `runQuery`, `getValidationMessages`, `listOpenModules`, `searchApps`, … |
-| **Write** | **Beta** | Mutating `applyModelApiCode` lambdas (new or changed entities, screens, actions, …), plus `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish` and `omlClone`. |
+| **Write** | **Beta** | Mutating `applyModelApiCode` lambdas (new or changed entities, screens, actions, …), plus `omlMerge`, `omlReset`, `refreshReferences`, `addDependency`, `omlPublish`, `omlClone` and `manageApplication`. |
 
 The write capabilities above are Beta Features. OutSystems provides Beta Features to collect customer feedback on non-final capabilities. A Beta Feature can change significantly, including through breaking changes, or OutSystems can discontinue it. For the terms that apply, refer to the [OutSystems Beta Features Agreement](https://www.outsystems.com/legal/beta-features-agreement).
 
@@ -162,6 +162,7 @@ Service Studio's MCP server has a **contract number**, which goes up whenever th
 | 4 | A later Service Studio release (version added once it ships) |
 | 5 | 11.55.102 |
 | 6 | A later Service Studio release (version added once it ships) |
+| 7 | A later Service Studio release (version added once it ships) |
 
 Your Service Studio's MCP server names its contract when your agent connects. One that names none speaks contract 1.
 

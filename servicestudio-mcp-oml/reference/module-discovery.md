@@ -217,7 +217,7 @@ name can match several tabs and fail with `MODULE_AMBIGUOUS`. **Pass the returne
 **Close the modules you opened** once you are done with them, and before opening more in a
 long task, because a window holds 12 tabs. **Never close a module the user opened.**
 `closeModule` refuses any tab that this session token didn't open with `openModule` or
-create with `omlClone`, including one another agent opened.
+`manageApplication`, or create with `omlClone`, including one another agent opened.
 
 **Tell the user before you call it when the module has unsaved changes**, such as changes you
 merged with `omlMerge`. Studio then brings the module's tab forward and asks the developer
