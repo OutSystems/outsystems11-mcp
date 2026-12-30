@@ -491,6 +491,15 @@ was not verified live.
 > and `getObjectByCompoundKey` take no `includeJson`. By-name reads
 > (`getServerAction`, `getScreen`, …) name the element with `objectName`.
 
+> **Probing tips (verified 2026-10-20).**
+> - Every `applyModelApiCode` and probe result repeats **all of the module's existing validation
+>   warnings**, often dozens from unrelated code. Look only for `type: "Error"` and for messages
+>   whose `ownerPath` is in the element you touched.
+> - `widget.OnClick.Destination` is typed `IObjectSignature` and has no `.Name` (CS1061). In a probe
+>   print `Destination.GetType().Name`, after a null check: it is `null` when unset.
+> - Reading `.Style` or `.Enabled` of a widget in a probe can throw a `NullReferenceException`. Read
+>   only what you need.
+
 > **Read-back code is not replayable verbatim.** `getDataModel` and friends emit
 > referenced elements as `eSpace.AddDependency(Services.ModelServices.ParseGlobalKey(…))`
 > lines, but `AddDependency` throws inside `applyModelApiCode` even for an
@@ -929,6 +938,10 @@ Two host tools act on the **live** module in Service Studio, not on the pointer 
   `{ "published": false, "status": "blocked", "reason": "Publishing requires a write permission the user has not granted. Ask the user to publish from Service Studio, or to allow automatic merge and publish in the MCP Server dialog.", "messages": [] }`
   (verified 2026-10-03). Then tell the user, and let them publish from Service Studio or change
   the setting. Don't retry.
+  **Your own client can refuse the call too** (verified 2026-10-20). A permission rule in the agent's
+  client can deny `omlPublish` before it reaches Service Studio, so there is no `status` to read. Don't
+  retry or publish another way. Finish what doesn't need the publish, tell the user the merged module is
+  **unpublished and untested**, and let them publish from Service Studio or allow the tool.
 
 ## 3.3 Adding a dependency
 
